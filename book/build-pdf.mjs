@@ -264,7 +264,9 @@ const report = await p.evaluate(() => {
       let spot = best()
       const fs0 = fs
       // tighten the text a little rather than show a tiny photo
-      while (spot.size < 46 && fs > 9.6) { setFs(fs - 0.2); spot = best() }
+      let top = { size: spot.size, fs }
+      while (spot.size < 46 && fs > 9.6) { setFs(fs - 0.2); spot = best(); if (spot.size > top.size + 0.5) top = { size: spot.size, fs } }
+      if (top.fs !== fs) { setFs(top.fs); spot = best() } // smaller text does not always free more room
       if (spot.size < 36 && ims.length === 1) {
         // a full page: the photo takes the top-right corner instead of the small drawing
         setFs(fs0); inner.querySelector('.corner--right')?.remove(); fill.className = 'fill fill--photo fill--corner'

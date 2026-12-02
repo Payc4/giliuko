@@ -48,7 +48,6 @@ To rebuild the PDF after editing recipes: put the content file at `book/content/
 | `STRIPE_INVOICES` | `true` | Optional: Stripe creates an invoice PDF per purchase (Stripe charges a small fee) |
 | `ADMIN_PASSWORD` | long random | `/admin` (any username) |
 | `CONTACT_EMAIL` | `labas@giliukomeniu.lt` | Shown on the site; replies to emails go here |
-| `SELLER_NAME`, `SELLER_CODE`, `SELLER_ADDRESS` | | Seller details in the footer and terms (required for an online shop) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | | Email for download links (Brevo / Gmail app password / Hostinger) |
 | `MAX_DOWNLOADS` | `30` | Uses per personal link |
 | `MAX_DEVICES` | `3` | Browsers a personal link works in |

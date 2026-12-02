@@ -28,10 +28,12 @@ const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'stri
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json' }
 
 // ── page templates: {{PRICE}} etc. filled from settings; own file links get ?v=<content hash> so redeploys never mix old and new files
-const seller = [env.SELLER_NAME, env.SELLER_CODE && `Įm. k. ${env.SELLER_CODE}`, env.SELLER_ADDRESS].filter(Boolean).map(esc).join(' · ')
 const vars = {
   PRICE: priceText, YEAR: String(new Date().getFullYear()), BASE_URL,
-  CONTACT_EMAIL: esc(env.CONTACT_EMAIL || ''), SELLER: seller || 'Pardavėjo rekvizitai bus paskelbti netrukus',
+  CONTACT_EMAIL: esc(env.CONTACT_EMAIL || ''),
+  // optional: only shown if CONTACT_EMAIL is set
+  HELP: env.CONTACT_EMAIL ? `Jei kilo problemų – parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
+  FOOT_CONTACT: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a> · ` : '',
   CONTACT_LINK: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
 }
 const cache = new Map()

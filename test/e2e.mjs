@@ -67,7 +67,7 @@ const server = spawn(process.execPath, ['server.js'], {
   cwd: new URL('..', import.meta.url).pathname,
   env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, DATA_DIR: dataDir, STRIPE_API: FAKE, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
     SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_SECURE: 'false', SMTP_USER: '', MAIL_FROM: 'shop@example.com', CONTACT_EMAIL: 'labas@example.com',
-    ADMIN_PASSWORD: 'test-pass', MAX_DOWNLOADS: '3', MAX_DEVICES: '2', SELLER_NAME: 'Testinė MB', SELLER_CODE: '123456789' },
+    ADMIN_PASSWORD: 'test-pass', MAX_DOWNLOADS: '3', MAX_DEVICES: '2' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d)
@@ -86,9 +86,9 @@ try {
   assert.match(await page.textContent('h1'), /Giliuko meniu/)
   assert.match(await page.textContent('#pirkti'), /4,99 €/)
   assert.equal((await page.$$('.recipes li')).length, 24)
-  assert.match(await page.textContent('.foot'), /Testinė MB · Įm. k. 123456789/)
+  assert.match(await page.textContent('.foot'), /labas@example\.com · Pirkimo taisyklės/)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'no sideways scroll on a phone')
-  step('landing: title, price, 24 recipes, seller details, phone layout')
+  step('landing: title, price, 24 recipes, contact, phone layout')
 
   // ── no selling before the PDF is uploaded; then upload it on /admin
   const coBefore = await fetch(BASE + '/api/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: true }) })

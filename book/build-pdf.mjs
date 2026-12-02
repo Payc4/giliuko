@@ -1,6 +1,7 @@
 // Builds the Giliuko meniu PDF: node build-pdf.mjs [lt]  -> out/giliuko-meniu-<lang>.pdf (+ page previews)
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
 import { art, filters, icons, palette as C } from './art.mjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
@@ -78,7 +79,11 @@ const contentsIndex = pages.length; page('contents', '')
 const startPage = []
 recipes.forEach((r, i) => {
   const art = cornerArt[i % cornerArt.length], fill = fillArt[i % fillArt.length]
-  const fillImg = `<img class="fill fill--${i % 2 ? 'left' : 'right'} fill--${fill}" src="${img(fill)}" alt="">`
+  // the author's food photos (content/photos/NN-k.png, NN = recipe number) replace the drawn vignette
+  const shots = [1, 2, 3].map(k => `content/photos/${String(i + 1).padStart(2, '0')}-${k}.png`).filter(f => existsSync(f))
+  const fillImg = shots.length
+    ? `<div class="fill fill--photo ${shots.length > 1 ? 'fill--pair' : `fill--${i % 2 ? 'left' : 'right'}`}">${shots.map(f => `<img src="data:image/png;base64,${readFileSync(f).toString('base64')}" alt="">`).join('')}</div>`
+    : `<img class="fill fill--${i % 2 ? 'left' : 'right'} fill--${fill}" src="${img(fill)}" alt="">`
   const head = `<img class="corner corner--right corner--${art}" src="${img(art)}" alt="">
     <header class="rh"><p class="rnum">${book.labels.recipe} ${i + 1}</p><h2>${esc(r.title)}</h2>${r.sub ? `<p class="rsub">${esc(r.sub)}</p>` : ''}${chips(r)}</header>
     ${(r.intro || []).map(p => `<p class="rintro">${esc(p)}</p>`).join('')}`
@@ -166,6 +171,10 @@ p { margin: 0 0 .55em }
 .recipe .rh { position: relative; z-index: 1; padding-right: 34mm }
 .fill { position: absolute; bottom: -2mm; width: auto; z-index: 0; pointer-events: none; object-fit: contain }
 .fill--right { right: -6mm } .fill--left { left: -6mm; transform: scaleX(-1) }
+.fill--photo { display: flex; align-items: flex-end; gap: 4mm; bottom: 0; max-width: 100% }
+.fill--photo.fill--right { right: 0; justify-content: flex-end } .fill--photo.fill--left { left: 0; transform: none }
+.fill--photo.fill--pair { left: 0; right: 0; justify-content: center }
+.fill--photo img { height: 100%; width: auto; max-width: 100%; object-fit: contain }
 .rnum { font: 600 7.5pt Montserrat; letter-spacing: .24em; text-transform: uppercase; color: ${C.rose}; margin: 0 0 1mm }
 .rh h2 { font-size: 27pt; line-height: 1.05 }
 .rh--cont h2 { font-size: 20pt; color: ${C.ink2} }
@@ -225,13 +234,23 @@ const report = await p.evaluate(() => {
     const over = () => { const r = inner.getBoundingClientRect(); return [...inner.children].some(c => !c.matches('.corner, .fill') && c.getBoundingClientRect().bottom > r.bottom + 1) }
     let fs = 11.2
     if (pg.classList.contains('recipe')) while (over() && fs > 8.8) { fs -= 0.2; inner.style.setProperty('--fs', fs.toFixed(1) + 'pt') }
+    // a food photo needs room: tighten the text a little rather than drop the photo
+    const room = () => { const mm = 96 / 25.4, r = inner.getBoundingClientRect(); return (r.bottom - Math.max(...[...inner.children].filter(c => !c.matches('.corner, .fill')).map(c => c.getBoundingClientRect().bottom))) / mm }
+    if (inner.querySelector('.fill--photo')) while (room() < 52 && fs > 9.6) { fs -= 0.2; inner.style.setProperty('--fs', fs.toFixed(1) + 'pt') }
     // big vignette: fill the free space under the content, or drop it if there isn't room
     const fill = inner.querySelector('.fill')
     if (fill) {
       const mm = 96 / 25.4, r = inner.getBoundingClientRect()
       const last = Math.max(...[...inner.children].filter(c => !c.matches('.corner, .fill')).map(c => c.getBoundingClientRect().bottom))
       const free = (r.bottom - last) / mm
-      if (free < 34) fill.remove()
+      const photo = fill.classList.contains('fill--photo')
+      if (free < (photo ? 30 : 34)) fill.remove()
+      else if (photo) {
+        // as tall as the free space allows, but never wider than the text area (two photos sit side by side)
+        const ims = [...fill.querySelectorAll('img')], ratio = ims.reduce((s, im) => s + im.naturalWidth / im.naturalHeight, 0)
+        const wide = (r.width / mm - 4 * (ims.length - 1)) / ratio
+        fill.style.height = Math.min(free - 5, 84, wide) + 'mm'
+      }
       else { fill.style.height = Math.min(free - 6, 86) + 'mm'; fill.style.maxWidth = '118mm' }
     }
     if (fs < 11.2 || over()) out.push({ page: i + 1, fs: +fs.toFixed(1), overflow: over() })
@@ -240,4 +259,7 @@ const report = await p.evaluate(() => {
 })
 console.log('pages:', pageNo, 'adjusted:', JSON.stringify(report))
 await p.pdf({ path: `out/giliuko-meniu-${lang}.pdf`, preferCSSPageSize: true, printBackground: true })
+// food photos -> JPEG inside the PDF (Chromium keeps them lossless: ~12 MB instead of ~5 MB). Needs python3 + pikepdf; skipped if missing.
+try { console.log(execFileSync('python3', ['shrink-photos.py', `out/giliuko-meniu-${lang}.pdf`, `out/giliuko-meniu-${lang}.pdf`]).toString().trim()) }
+catch (e) { console.warn('photos not shrunk (python3 + pikepdf needed):', e.message.split('\n')[0]) }
 await b.close()

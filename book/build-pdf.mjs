@@ -175,6 +175,8 @@ p { margin: 0 0 .55em }
 .fill--photo { display: flex; align-items: flex-end; gap: 4mm; bottom: 0; max-width: 100% }
 .fill--photo.fill--right { right: 0; justify-content: flex-end } .fill--photo.fill--left { left: 0; transform: none }
 .fill--photo.fill--pair { left: 0; right: 0; justify-content: center }
+.fill--photo.fill--corner { top: -5mm; right: -3mm; bottom: auto; left: auto; width: 37mm; height: 37mm; justify-content: center; transform: none }
+.fill--photo.fill--incol { bottom: auto; right: auto; justify-content: center; transform: none }
 .fill--photo img { height: 100%; width: auto; max-width: 100%; object-fit: contain }
 .rnum { font: 600 7.5pt Montserrat; letter-spacing: .24em; text-transform: uppercase; color: ${C.rose}; margin: 0 0 1mm }
 .rh h2 { font-size: 27pt; line-height: 1.05 }
@@ -240,23 +242,46 @@ const report = await p.evaluate(() => {
     const over = () => { const r = inner.getBoundingClientRect(); return [...inner.children].some(c => !c.matches('.corner, .fill') && c.getBoundingClientRect().bottom > r.bottom + 1) }
     let fs = 11.2
     if (pg.classList.contains('recipe')) while (over() && fs > 8.8) { fs -= 0.2; inner.style.setProperty('--fs', fs.toFixed(1) + 'pt') }
-    // a food photo needs room: tighten the text a little rather than drop the photo
-    const room = () => { const mm = 96 / 25.4, r = inner.getBoundingClientRect(); return (r.bottom - Math.max(...[...inner.children].filter(c => !c.matches('.corner, .fill')).map(c => c.getBoundingClientRect().bottom))) / mm }
-    if (inner.querySelector('.fill--photo')) while (room() < 52 && fs > 9.6) { fs -= 0.2; inner.style.setProperty('--fs', fs.toFixed(1) + 'pt') }
-    // big vignette: fill the free space under the content, or drop it if there isn't room
+    const mm = 96 / 25.4, setFs = v => { fs = v; inner.style.setProperty('--fs', fs.toFixed(1) + 'pt') }
     const fill = inner.querySelector('.fill')
-    if (fill) {
-      const mm = 96 / 25.4, r = inner.getBoundingClientRect()
+    if (fill && fill.classList.contains('fill--photo')) {
+      // food photo: the biggest free spot wins - under the content, or under the shorter of the two columns
+      const ims = [...fill.querySelectorAll('img')], ratio = ims.reduce((s, im) => s + im.naturalWidth / im.naturalHeight, 0)
+      const best = () => {
+        const r = inner.getBoundingClientRect()
+        const last = Math.max(...[...inner.children].filter(c => !c.matches('.corner, .fill')).map(c => c.getBoundingClientRect().bottom))
+        const spots = [{ col: null, size: Math.min((r.bottom - last) / mm - 5, 84, (r.width / mm - 4 * (ims.length - 1)) / ratio) }]
+        const cols = inner.querySelector('.cols')
+        if (cols) {
+          const cb = cols.getBoundingClientRect().bottom
+          for (const col of cols.children) {
+            const b = col.getBoundingClientRect()
+            spots.push({ col, size: Math.min((cb - b.bottom) / mm - 5, 84, b.width / mm / ratio) })
+          }
+        }
+        return spots.sort((a, b) => b.size - a.size)[0]
+      }
+      let spot = best()
+      const fs0 = fs
+      // tighten the text a little rather than show a tiny photo
+      while (spot.size < 46 && fs > 9.6) { setFs(fs - 0.2); spot = best() }
+      if (spot.size < 36 && ims.length === 1) {
+        // a full page: the photo takes the top-right corner instead of the small drawing
+        setFs(fs0); inner.querySelector('.corner--right')?.remove(); fill.className = 'fill fill--photo fill--corner'
+      }
+      else if (spot.size < 24) fill.remove()
+      else if (!spot.col) fill.style.height = spot.size + 'mm'
+      else {
+        const cols = spot.col.parentElement, c = cols.getBoundingClientRect(), b = spot.col.getBoundingClientRect()
+        cols.appendChild(fill); fill.className = 'fill fill--photo fill--incol'
+        Object.assign(fill.style, { left: (b.left - c.left) + 'px', top: (b.bottom - c.top) / mm + 4 + 'mm', width: b.width + 'px', height: spot.size + 'mm' })
+      }
+    } else if (fill) {
+      // drawn vignette: fill the free space under the content, or drop it if there isn't room
+      const r = inner.getBoundingClientRect()
       const last = Math.max(...[...inner.children].filter(c => !c.matches('.corner, .fill')).map(c => c.getBoundingClientRect().bottom))
       const free = (r.bottom - last) / mm
-      const photo = fill.classList.contains('fill--photo')
-      if (free < (photo ? 30 : 34)) fill.remove()
-      else if (photo) {
-        // as tall as the free space allows, but never wider than the text area (two photos sit side by side)
-        const ims = [...fill.querySelectorAll('img')], ratio = ims.reduce((s, im) => s + im.naturalWidth / im.naturalHeight, 0)
-        const wide = (r.width / mm - 4 * (ims.length - 1)) / ratio
-        fill.style.height = Math.min(free - 5, 84, wide) + 'mm'
-      }
+      if (free < 34) fill.remove()
       else { fill.style.height = Math.min(free - 6, 86) + 'mm'; fill.style.maxWidth = '118mm' }
     }
     if (fs < 11.2 || over()) out.push({ page: i + 1, fs: +fs.toFixed(1), overflow: over() })

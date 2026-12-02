@@ -50,3 +50,6 @@
     } catch (err) { rs.className = 'resend__status err'; rs.textContent = err.message } finally { b.disabled = false }
   })
 })()
+
+// returning buyer banner: close for this visit
+document.querySelector('.owned__x')?.addEventListener('click', () => { document.getElementById('owned').hidden = true })

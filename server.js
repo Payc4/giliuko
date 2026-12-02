@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { readFile, stat, writeFile, rename, mkdir } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { join, extname, normalize } from 'node:path'
-import { createHash, timingSafeEqual } from 'node:crypto'
-import { createCheckout, getCheckout, verifyWebhook, stripeReady } from './lib/stripe.js'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createCheckout, getCheckout, sendReceipt, verifyWebhook, stripeReady } from './lib/stripe.js'
 import { createStore } from './lib/store.js'
 import { sendLink, mailReady } from './lib/mail.js'
 
@@ -19,6 +19,7 @@ const PRICE_CENTS = Number(env.PRICE_CENTS || 499)
 const PRODUCT = { key: 'giliuko-meniu-lt', name: 'Giliuko meniu – receptų knygelė (PDF)', file: join(DATA_DIR, 'products', 'giliuko-meniu-lt.pdf'), download: 'Giliuko-meniu.pdf' }
 const productInfo = () => stat(PRODUCT.file).catch(() => null)
 const MAX_DOWNLOADS = Number(env.MAX_DOWNLOADS || 30)
+const MAX_DEVICES = Number(env.MAX_DEVICES || 3) // a personal link works in this many browsers; a forwarded link stops there
 const store = createStore(DATA_DIR)
 
 const priceText = (PRICE_CENTS / 100).toFixed(2).replace('.', ',') + ' €'
@@ -45,7 +46,17 @@ async function template(name) {
   cache.set(name, html)
   return html
 }
-const sendHtml = (res, html, status = 200) => { res.writeHead(status, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY }); res.end(html) }
+const sendHtml = (res, html, status = 200, extra = {}) => { res.writeHead(status, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY, ...extra }); res.end(html) }
+// the buyer's link, remembered in this browser so a later visit offers the download again
+const ownedCookie = token => ({ 'set-cookie': `gm_dl=${token}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly${BASE_URL.startsWith('https:') ? '; Secure' : ''}` })
+const deviceId = req => (/(?:^|;\s*)gm_dev=([A-Za-z0-9_-]{16,64})/.exec(req.headers.cookie || '') || [])[1]
+const deviceCookie = id => `gm_dev=${id}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly${BASE_URL.startsWith('https:') ? '; Secure' : ''}`
+const cookieToken = req => (/(?:^|;\s*)gm_dl=([A-Za-z0-9_-]{20,64})/.exec(req.headers.cookie || '') || [])[1]
+const ownedBanner = token => `<div class="owned" id="owned" role="dialog" aria-labelledby="ownedTitle">
+  <button class="owned__x" type="button" aria-label="Uždaryti">×</button>
+  <img class="owned__art" src="/img/acornHero.webp" alt="" width="420" height="455">
+  <div class="owned__txt"><p class="owned__t" id="ownedTitle">Sveiki sugrįžę!</p><p class="owned__p">Jūsų „Giliuko meniu“ PDF laukia jūsų.</p></div>
+  <a class="btn" href="/parsisiusti/${esc(token)}">Atsisiųsti PDF</a></div>`
 const json = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(obj)) }
 
 async function body(req, max = 64 * 1024) {
@@ -69,11 +80,16 @@ async function fulfill(session) {
   const paid = session.payment_status === 'paid' || session.payment_status === 'no_payment_required'
   if (!paid || session.metadata?.product !== PRODUCT.key) return null
   const email = (session.customer_details?.email || session.customer_email || '').toLowerCase()
+  const preset = /^[A-Za-z0-9_-]{20,64}$/.test(session.metadata?.token || '') ? session.metadata.token : undefined
   const { purchase, created } = await store.addOnce(session.id, {
-    product: PRODUCT.key, email, name: session.customer_details?.name || '',
+    ...(preset ? { token: preset } : {}), product: PRODUCT.key, email, name: session.customer_details?.name || '',
     amount: session.amount_total ?? null, currency: session.currency || 'eur', consent: session.metadata?.consent || '',
   })
   if (created && email) store.update(purchase, { email_status: await sendLink(email, [linkFor(purchase)]) })
+  // Stripe's own receipt carries the download link (payment description), so buyers get it even without SMTP
+  const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
+  if (created && email && pi && env.STRIPE_RECEIPTS !== 'false')
+    store.update(purchase, { receipt_status: await sendReceipt(pi, email).then(() => 'sent', e => 'failed: ' + e.message) })
   return purchase
 }
 
@@ -110,7 +126,10 @@ const server = createServer(async (req, res) => {
   const path = url.pathname
   try {
     if (path === '/health') return json(res, 200, { ok: true })
-    if (req.method === 'GET' && (path === '/' || path === '/index.html')) return sendHtml(res, await template('index.html'))
+    if (req.method === 'GET' && (path === '/' || path === '/index.html')) {
+      const t = cookieToken(req), mine = t && await store.byToken(t)
+      return sendHtml(res, (await template('index.html')).replace('<!--OWNED-->', mine ? ownedBanner(mine.token) : ''))
+    }
     if (req.method === 'GET' && path === '/taisykles') return sendHtml(res, await template('taisykles.html'))
 
     // start a purchase
@@ -120,6 +139,7 @@ const server = createServer(async (req, res) => {
       if (b.consent !== true) return json(res, 400, { error: 'Pažymėkite sutikimą, kad PDF būtų pateiktas iš karto.' })
       if (!stripeReady() || !(await productInfo())) return json(res, 503, { error: 'Pirkimas laikinai neveikia. Pabandykite vėliau.' })
       const consentAt = new Date().toISOString()
+      const token = randomBytes(24).toString('base64url') // becomes the buyer's link once paid; unpaid it opens nothing
       const session = await createCheckout({
         mode: 'payment',
         line_items: { 0: env.STRIPE_PRICE_ID ? { price: env.STRIPE_PRICE_ID, quantity: 1 } : { quantity: 1, price_data: { currency: 'eur', unit_amount: PRICE_CENTS, product_data: { name: PRODUCT.name } } } },
@@ -127,8 +147,8 @@ const server = createServer(async (req, res) => {
         cancel_url: `${BASE_URL}/#pirkti`,
         locale: 'lt',
         allow_promotion_codes: 'true',
-        metadata: { product: PRODUCT.key, consent: `digital-content-immediate ${consentAt}` },
-        payment_intent_data: { description: PRODUCT.name },
+        metadata: { product: PRODUCT.key, consent: `digital-content-immediate ${consentAt}`, token },
+        payment_intent_data: { description: `${PRODUCT.name}. Atsisiųskite čia: ${BASE_URL}/parsisiusti/${token}` },
         ...(env.STRIPE_INVOICES === 'true' ? { invoice_creation: { enabled: 'true' } } : {}),
         custom_text: { submit: { message: 'Apmokėjus PDF bus pateiktas iš karto. Sutikote, kad dėl to prarandate teisę atsisakyti sutarties per 14 dienų.' } },
       })
@@ -155,7 +175,7 @@ const server = createServer(async (req, res) => {
         p = await fulfill(session)
         if (!p) return sendHtml(res, await thanks(session.status === 'complete' ? 'pending' : 'unknown'))
       }
-      return sendHtml(res, await thanks('paid', p))
+      return sendHtml(res, await thanks('paid', p), 200, ownedCookie(p.token))
     }
 
     // the PDF itself, only with a buyer's personal link
@@ -164,8 +184,14 @@ const server = createServer(async (req, res) => {
       const p = await store.byToken(dl[1])
       if (!p) return sendHtml(res, (await template('404.html')), 404)
       if (p.downloads >= MAX_DOWNLOADS) return sendHtml(res, (await template('limit.html')), 429)
+      // the link belongs to the buyer: it works in up to MAX_DEVICES browsers (cookie), not in everyone's a forwarded link reaches
+      const dev = deviceId(req) || randomBytes(18).toString('base64url'), devices = p.devices || []
+      if (!devices.includes(dev)) {
+        if (devices.length >= MAX_DEVICES) return sendHtml(res, (await template('devices.html')), 403)
+        if (req.method === 'GET') await store.update(p, { devices: [...devices, dev] })
+      }
       const info = await stat(PRODUCT.file)
-      res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': info.size, 'content-disposition': `attachment; filename="${PRODUCT.download}"`, 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex', ...SECURITY })
+      res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': info.size, 'content-disposition': `attachment; filename="${PRODUCT.download}"`, 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex', ...SECURITY, 'set-cookie': [ownedCookie(p.token)['set-cookie'], deviceCookie(dev)] })
       if (req.method === 'HEAD') return res.end()
       store.update(p, { downloads: p.downloads + 1, last_download: new Date().toISOString() })
       return createReadStream(PRODUCT.file).pipe(res)
@@ -194,12 +220,20 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true, size: buf.length })
     }
 
+    // admin: let a buyer's link work on new devices again (e.g. new phone)
+    if (path === '/admin/reset' && req.method === 'POST') {
+      if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"' }); return res.end() }
+      const token = new URLSearchParams(await body(req)).get('token') || '', p = await store.byToken(token)
+      if (p) await store.update(p, { devices: [], downloads: 0 })
+      res.writeHead(303, { location: '/admin' }); return res.end()
+    }
+
     if (path === '/admin') {
       if (!env.ADMIN_PASSWORD) return sendHtml(res, await template('404.html'), 404)
       if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"', ...SECURITY }); return res.end('Password required') }
       const list = (await store.all()).slice().reverse()
       const total = list.reduce((s, p) => s + (p.amount || 0), 0)
-      const rows = list.map(p => `<tr><td>${esc(p.created.slice(0, 16).replace('T', ' '))}</td><td>${esc(p.email)}<br><small>${esc(p.name)}</small></td><td>${p.amount != null ? (p.amount / 100).toFixed(2) + ' €' : ''}</td><td>${p.downloads}</td><td>${esc(p.email_status)}</td></tr>`).join('')
+      const rows = list.map(p => `<tr><td>${esc(p.created.slice(0, 16).replace('T', ' '))}</td><td>${esc(p.email)}<br><small>${esc(p.name)}</small></td><td>${p.amount != null ? (p.amount / 100).toFixed(2) + ' €' : ''}</td><td>${p.downloads}</td><td>${(p.devices || []).length}/${MAX_DEVICES}${(p.devices || []).length ? ` <form method="post" action="/admin/reset" style="display:inline"><input type="hidden" name="token" value="${esc(p.token)}"><button title="Leisti atsisiųsti iš naujų įrenginių">atstatyti</button></form>` : ''}</td><td>${esc(p.email_status)}${p.receipt_status ? `<br><small>Stripe kvitas: ${esc(p.receipt_status)}</small>` : ''}</td></tr>`).join('')
       const pdf = await productInfo()
       return sendHtml(res, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pirkimai</title>
         <style>body{font:15px/1.5 system-ui,sans-serif;margin:24px;color:#4a3b2f;background:#f7f1e3}table{border-collapse:collapse;width:100%;background:#fffdf7}td,th{padding:8px 10px;border-bottom:1px solid #e3d8bf;text-align:left;vertical-align:top}small{color:#8a7a68}</style>
@@ -209,7 +243,7 @@ const server = createServer(async (req, res) => {
         <script>document.getElementById('pdf').onchange = async e => { const f = e.target.files[0], up = document.getElementById('up'); if (!f) return; up.textContent = 'Įkeliama…'
           const r = await fetch('/admin/pdf', { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body: f }); const o = await r.json().catch(() => ({}))
           up.textContent = r.ok ? 'Įkelta ✓' : (o.error || 'Nepavyko'); if (r.ok) setTimeout(() => location.reload(), 600) }</script>
-        <table><tr><th>Data (UTC)</th><th>Pirkėjas</th><th>Suma</th><th>Atsisiuntimai</th><th>Laiškas</th></tr>${rows || '<tr><td colspan="5">Kol kas pirkimų nėra.</td></tr>'}</table>`)
+        <table><tr><th>Data (UTC)</th><th>Pirkėjas</th><th>Suma</th><th>Atsisiuntimai</th><th>Įrenginiai</th><th>Laiškas</th></tr>${rows || '<tr><td colspan="6">Kol kas pirkimų nėra.</td></tr>'}</table>`)
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') return sendStatic(req, res, path, url.searchParams.has('v'))

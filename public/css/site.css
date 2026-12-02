@@ -152,3 +152,17 @@ p { margin: 0 0 .8em }
 .simple .btn--big { margin: 10px 0 18px }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .page, .btn { transition: none } }
+
+/* returning buyer: "your PDF is waiting" */
+.owned { position: fixed; z-index: 60; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 14px; padding: 14px 40px 14px 14px; border-radius: 20px; background: var(--card);
+  border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(74, 59, 47, .22); animation: ownedIn .45s ease-out both }
+.owned[hidden] { display: none }
+.owned__art { width: 46px; height: auto; flex: none }
+.owned__txt { flex: 1; min-width: 0 }
+.owned__t { margin: 0; font: 600 22px/1.1 var(--serif); color: var(--ink) }
+.owned__p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2) }
+.owned .btn { flex: none }
+.owned__x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ink-2); cursor: pointer; padding: 4px }
+@keyframes ownedIn { from { opacity: 0; transform: translate(-50%, 14px) } }
+@media (max-width: 520px) { .owned { flex-wrap: wrap } .owned .btn { width: 100% } }

@@ -35,7 +35,7 @@ const smtp = tcp(sock => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r))
 
 // ── fake Stripe: Checkout Sessions + a "pay" page that marks the session paid and redirects to success_url
-const sessions = new Map(), stripeCalls = []
+const sessions = new Map(), stripeCalls = [], receipts = []
 const FAKE_PORT = 4893, FAKE = `http://127.0.0.1:${FAKE_PORT}`
 const fake = http(async (req, res) => {
   const url = new URL(req.url, FAKE); let raw = ''; for await (const c of req) raw += c
@@ -45,11 +45,13 @@ const fake = http(async (req, res) => {
     const f = Object.fromEntries(new URLSearchParams(raw)); stripeCalls.push(f)
     const id = 'cs_test_' + randomBytes(12).toString('hex')
     const s = { id, object: 'checkout.session', url: `${FAKE}/pay/${id}`, status: 'open', payment_status: 'unpaid', amount_total: Number(f['line_items[0][price_data][unit_amount]']), currency: 'eur',
-      metadata: { product: f['metadata[product]'], consent: f['metadata[consent]'] }, success_url: f.success_url, customer_details: null }
+      metadata: { product: f['metadata[product]'], consent: f['metadata[consent]'], token: f['metadata[token]'] }, success_url: f.success_url, customer_details: null, payment_intent: 'pi_test_' + randomBytes(6).toString('hex') }
     sessions.set(id, s); return send(200, s)
   }
   const g = /^\/v1\/checkout\/sessions\/(.+)$/.exec(url.pathname)
   if (req.method === 'GET' && g) { const s = sessions.get(g[1]); return s ? send(200, s) : send(404, { error: { message: 'No such checkout.session' } }) }
+  const pi = /^\/v1\/payment_intents\/(pi_[A-Za-z0-9_]+)$/.exec(url.pathname)
+  if (req.method === 'POST' && pi) { receipts.push({ pi: pi[1], ...Object.fromEntries(new URLSearchParams(raw)) }); return send(200, { id: pi[1] }) }
   const pay = /^\/pay\/(.+)$/.exec(url.pathname)
   if (pay) {
     const s = sessions.get(pay[1]); Object.assign(s, { status: 'complete', payment_status: 'paid', customer_details: { email: 'Ruta@Example.com', name: 'Rūta Bulienė' } })
@@ -65,7 +67,7 @@ const server = spawn(process.execPath, ['server.js'], {
   cwd: new URL('..', import.meta.url).pathname,
   env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, DATA_DIR: dataDir, STRIPE_API: FAKE, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
     SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_SECURE: 'false', SMTP_USER: '', MAIL_FROM: 'shop@example.com', CONTACT_EMAIL: 'labas@example.com',
-    ADMIN_PASSWORD: 'test-pass', MAX_DOWNLOADS: '3', SELLER_NAME: 'Testinė MB', SELLER_CODE: '123456789' },
+    ADMIN_PASSWORD: 'test-pass', MAX_DOWNLOADS: '3', MAX_DEVICES: '2', SELLER_NAME: 'Testinė MB', SELLER_CODE: '123456789' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let log = ''; server.stdout.on('data', d => log += d); server.stderr.on('data', d => log += d)
@@ -112,6 +114,7 @@ try {
   assert.equal(call.success_url, `${BASE}/aciu?session_id={CHECKOUT_SESSION_ID}`)
   assert.match(await page.textContent('main'), /Mokėjimas gautas/)
   assert.match(await page.textContent('main'), /ruta@example\.com/)
+  assert.match(call['payment_intent_data[description]'], new RegExp(`Atsisiųskite čia: ${BASE}/parsisiusti/${call['metadata[token]']}$`))
   step('buy: consent required; Stripe Checkout (payment, 4.99 EUR, LT, promo codes) -> thank-you page')
 
   // ── download
@@ -128,10 +131,23 @@ try {
   let all = await purchases()
   assert.equal(all.length, 1)
   const token = all[0].token
+  assert.equal(token, stripeCalls[0]['metadata[token]'], 'the link in the Stripe receipt is the buyer link')
+  for (let i = 0; i < 30 && !receipts.length; i++) await new Promise(r => setTimeout(r, 100))
+  assert.equal(receipts.length, 1); assert.equal(receipts[0].receipt_email, 'ruta@example.com'); assert.equal(receipts[0].pi, sessions.get(stripeCalls[0] && [...sessions.keys()][0]).payment_intent)
   assert.ok(mails[0].includes(`/parsisiusti/${token}`) || mails[0].replace(/=\r?\n/g, '').includes(`/parsisiusti/${token}`))
   assert.match(mails[0], /To: ruta@example\.com/i)
   assert.match(mails[0], /Reply-To: labas@example\.com/)
-  step('email: download link sent to the buyer, replies go to the shop')
+  step('email: download link sent to the buyer, replies go to the shop; Stripe receipt asked for, with the same link')
+
+  // ── coming back later: the site offers the download again (cookie set on the thank-you page)
+  await page.goto(BASE + '/')
+  assert.ok(await page.isVisible('#owned'))
+  assert.equal(await page.getAttribute('#owned a.btn', 'href'), `/parsisiusti/${token}`)
+  await page.click('.owned__x'); assert.equal(await page.isVisible('#owned'), false)
+  assert.equal((await (await fetch(BASE + '/')).text()).includes('id="owned"'), false, 'no banner for other visitors')
+  assert.equal((await (await fetch(BASE + '/', { headers: { cookie: 'gm_dl=' + 'x'.repeat(32) } })).text()).includes('id="owned"'), false, 'no banner for an unknown link')
+  await page.goBack()
+  step('returning buyer: banner with their download link; nobody else sees it')
 
   // ── same payment reported again (reload + webhook) -> still one purchase, one email
   await page.reload()
@@ -166,8 +182,9 @@ try {
   step('resend link: emailed to buyers only, identical answer for unknown emails')
 
   // ── download limit + bad links + no direct access to the PDF
-  for (let i = 0; i < 2; i++) assert.equal((await fetch(`${BASE}/parsisiusti/${token}`)).status, 200)
-  assert.equal((await fetch(`${BASE}/parsisiusti/${token}`)).status, 429, 'limit (3 in this test)')
+  const ruta = { headers: { cookie: 'gm_dev=deviceRUTAAAAAAAAAAA' } }
+  for (let i = 0; i < 2; i++) assert.equal((await fetch(`${BASE}/parsisiusti/${token}`, ruta)).status, 200)
+  assert.equal((await fetch(`${BASE}/parsisiusti/${token}`, ruta)).status, 429, 'limit (3 in this test)')
   assert.equal((await fetch(`${BASE}/parsisiusti/${'x'.repeat(32)}`)).status, 404)
   for (const p of ['/products/giliuko-meniu-lt.pdf', '/../data/products/giliuko-meniu-lt.pdf', '/%2e%2e/products/giliuko-meniu-lt.pdf', '/giliuko-meniu-lt.pdf']) {
     const r = await fetch(BASE + p); assert.notEqual(r.headers.get('content-type'), 'application/pdf', p)
@@ -176,11 +193,22 @@ try {
   assert.match(await (await fetch(BASE + '/aciu?session_id=cs_test_doesnotexist')).text(), /Šio užsakymo neradome/)
   step('PDF only through a personal link; download limit; unknown links and orders handled')
 
+  // ── a forwarded link stops working on other devices (2 in this test); admin can reset
+  const jonas = (await purchases()).find(p => p.email === 'jonas@example.com').token
+  const getAs = (dev, method = 'GET') => fetch(`${BASE}/parsisiusti/${jonas}`, { method, headers: { cookie: `gm_dev=${dev}` } })
+  assert.equal((await getAs('deviceAAAAAAAAAAAAAA')).status, 200)
+  assert.equal((await getAs('deviceBBBBBBBBBBBBBB')).status, 200)
+  const third = await getAs('deviceCCCCCCCCCCCCCC'); assert.equal(third.status, 403); assert.match(await third.text(), /kituose įrenginiuose/)
+  assert.equal((await getAs('deviceAAAAAAAAAAAAAA', 'HEAD')).status, 200, 'the buyer\'s own device still works')
+  await fetch(BASE + '/admin/reset', { method: 'POST', redirect: 'manual', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: 'token=' + jonas })
+  assert.equal((await getAs('deviceCCCCCCCCCCCCCC')).status, 200, 'after admin reset')
+  step('a forwarded link only works on the buyer\'s first devices; /admin can reset it')
+
   // ── admin
   assert.equal((await fetch(BASE + '/admin')).status, 401)
   const adm = await fetch(BASE + '/admin', { headers: { authorization: 'Basic ' + Buffer.from('x:test-pass').toString('base64') } })
   const html = await adm.text()
-  assert.equal(adm.status, 200); assert.match(html, /Pirkimai: 2 · 9\.98 €/); assert.ok(html.includes('ruta@example.com') && html.includes('jonas@example.com'))
+  assert.equal(adm.status, 200); assert.match(html, /Pirkimai: 2 · 9\.98 €/); assert.match(html, /Įrenginiai/); assert.ok(html.includes('ruta@example.com') && html.includes('jonas@example.com'))
   step('/admin: password, purchases and total')
 
   // ── other pages

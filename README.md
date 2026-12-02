@@ -21,7 +21,7 @@ To rebuild the PDF after editing recipes: put the content file at `book/content/
 2. `POST /api/checkout` creates a Stripe Checkout Session (`mode=payment`, EUR, Lithuanian, promo codes allowed). The consent and its time go into the session metadata.
 3. After paying, Stripe sends the buyer to `/aciu?session_id=…`. The server asks Stripe whether it's paid, records the purchase **once**, shows the download button and emails the link.
 4. The webhook `checkout.session.completed` does the same for buyers who close the tab early. Page + webhook never create two purchases or two emails.
-5. Links are personal and work 30 times (`MAX_DOWNLOADS`). Lost link → the form under “Pametėte atsisiuntimo nuorodą?” emails it again.
+5. Links are personal: 30 downloads (`MAX_DOWNLOADS`) in up to 3 browsers (`MAX_DEVICES`, reset per buyer on /admin). The link is also in Stripe's own receipt (payment description), and a cookie brings a returning buyer a "download again" banner. Lost link → the form under “Pametėte atsisiuntimo nuorodą?” emails it again.
 
 ## Stripe setup (new Stripe account for Giliuko meniu)
 
@@ -51,6 +51,8 @@ To rebuild the PDF after editing recipes: put the content file at `book/content/
 | `SELLER_NAME`, `SELLER_CODE`, `SELLER_ADDRESS` | | Seller details in the footer and terms (required for an online shop) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | | Email for download links (Brevo / Gmail app password / Hostinger) |
 | `MAX_DOWNLOADS` | `30` | Uses per personal link |
+| `MAX_DEVICES` | `3` | Browsers a personal link works in |
+| `STRIPE_RECEIPTS` | `true` | `false` stops asking Stripe to email its receipt (with the link) |
 
 The deploy log prints `Stripe ON/OFF · email ON/OFF`.
 

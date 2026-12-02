@@ -56,6 +56,7 @@ const method = (r, { withFillings = true } = {}) => `<div class="method">
   ${r.stepGroups ? `<h3>${book.labels.steps}</h3>${r.stepGroups.map((g, i) => `<h4><span class="gn">${i + 1}</span>${esc(g.title)}</h4>${g.paras.map(p => `<p>${esc(p)}</p>`).join('')}`).join('')}` : ''}
   ${(r.extras || []).map(x => `<section class="extra"><h4>${esc(x.title)}</h4>${x.parasAfter ? '' : (x.paras || []).map(p => `<p>${esc(p)}</p>`).join('')}${x.list ? list(x.list, x.ordered) : ''}${x.parasAfter ? (x.paras || []).map(p => `<p>${esc(p)}</p>`).join('') : ''}</section>`).join('')}
   ${r.warning ? `<p class="warn">${esc(r.warning)}</p>` : ''}
+  ${r.promo ? `<a class="promo" href="${esc(r.promo.url)}"><span class="promo__badge">${esc(r.promo.badge)}</span><span class="promo__body"><span class="promo__t">${esc(r.promo.title)} <b>${esc(r.promo.code)}</b></span><span class="promo__x">${esc(r.promo.text)} <u>${esc(r.promo.link)}</u></span></span></a>` : ''}
   ${withFillings && r.fillings ? fillings(r) : ''}</div>`
 const fillings = r => `<div class="fillings">${r.fillings.map((f, i) => `<section class="filling"><h4><span class="gn">${i + 1}</span>${esc(f.title)}</h4>${list(f.items)}<p>${esc(f.text)}</p></section>`).join('')}</div>`
 const tip = t => t ? `<div class="tip"><div class="tip__h">${icons.acorn}<span>${esc(tipTitle(t))}</span></div>${t.paras.map(p => `<p>${esc(p)}</p>`).join('')}
@@ -203,6 +204,11 @@ p { margin: 0 0 .55em }
 .extra ul li, .extra ol li { margin-bottom: .8mm }
 .extra ol li::before { content: none }
 .extra ol { list-style: decimal }
+.promo { display: flex; align-items: center; gap: 3.5mm; margin-top: 4mm; padding: 2.8mm 4mm; border: .45mm dashed ${C.rose}; border-radius: 3mm; background: rgba(201,143,138,.08); color: ${C.ink}; text-decoration: none; position: relative; z-index: 1 }
+.promo__badge { flex: none; font: 700 15pt Cormorant; color: ${C.rose}; letter-spacing: -.01em }
+.promo__body { display: flex; flex-direction: column; gap: .6mm; font-size: .9em; line-height: 1.35 }
+.promo__t b { font-weight: 700; letter-spacing: .08em; color: ${C.moss} }
+.promo__x u { text-decoration-color: rgba(201,143,138,.7); text-underline-offset: .6mm }
 .warn { margin-top: 3mm; padding: 2.5mm 3.5mm; border-radius: 2mm; background: rgba(201,143,138,.16); font-size: .9em }
 .fillings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; margin-top: 6mm; position: relative; z-index: 1 }
 .filling { background: rgba(239,230,210,.75); border-radius: 3mm; padding: 4mm }

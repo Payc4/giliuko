@@ -80,13 +80,14 @@ const contentsIndex = pages.length; page('contents', '')
 const startPage = []
 recipes.forEach((r, i) => {
   const art = cornerArt[i % cornerArt.length], fill = fillArt[i % fillArt.length]
-  // the author's food photos (content/photos/NN-k.png, NN = recipe number) replace the drawn vignette
-  const shots = [1, 2, 3].map(k => `content/photos/${String(i + 1).padStart(2, '0')}-${k}.png`).filter(f => existsSync(f))
-  const fillImg = shots.length
-    ? `<div class="fill fill--photo ${shots.length > 1 ? 'fill--pair' : `fill--${i % 2 ? 'left' : 'right'}`}">${shots.map(f => `<img src="data:image/png;base64,${readFileSync(f).toString('base64')}" alt="">`).join('')}</div>`
-    : `<img class="fill fill--${i % 2 ? 'left' : 'right'} fill--${fill}" src="${img(fill)}" alt="">`
-  const head = `<img class="corner corner--right corner--${art}" src="${img(art)}" alt="">
-    <header class="rh"><p class="rnum">${book.labels.recipe} ${i + 1}</p><h2>${esc(r.title)}</h2>${r.sub ? `<p class="rsub">${esc(r.sub)}</p>` : ''}${chips(r)}</header>
+  // the author's food photo (content/photos/NN-1.png, NN = recipe number) sits in the top-right corner of every recipe, in place of the small drawing
+  const shot = `content/photos/${String(i + 1).padStart(2, '0')}-1.png`, hasShot = existsSync(shot)
+  const fillImg = `<img class="fill fill--${i % 2 ? 'left' : 'right'} fill--${fill}" src="${img(fill)}" alt="">`
+  const cornerImg = hasShot
+    ? `<img class="corner corner--photo" src="data:image/png;base64,${readFileSync(shot).toString('base64')}" alt="">`
+    : `<img class="corner corner--right corner--${art}" src="${img(art)}" alt="">`
+  const head = `${cornerImg}
+    <header class="rh${hasShot ? ' rh--photo' : ''}"><p class="rnum">${book.labels.recipe} ${i + 1}</p><h2>${esc(r.title)}</h2>${r.sub ? `<p class="rsub">${esc(r.sub)}</p>` : ''}${chips(r)}</header>
     ${(r.intro || []).map(p => `<p class="rintro">${esc(p)}</p>`).join('')}`
   startPage[i] = pageNo + 1
   if (r.fillings) {
@@ -170,6 +171,8 @@ p { margin: 0 0 .55em }
 .corner--right { right: -6mm; top: -5mm; width: 34mm }
 .corner--wheat { width: 20mm; right: 0 } .corner--carrot { width: 22mm; right: 0 } .corner--berries { width: 36mm }
 .recipe .rh { position: relative; z-index: 1; padding-right: 34mm }
+.corner--photo { right: -4mm; top: -6mm; width: 44mm; height: 44mm; object-fit: contain; opacity: 1 }
+.recipe .rh--photo { padding-right: 44mm }
 .fill { position: absolute; bottom: -2mm; width: auto; z-index: 0; pointer-events: none; object-fit: contain }
 .fill--right { right: -6mm } .fill--left { left: -6mm; transform: scaleX(-1) }
 .fill--photo { display: flex; align-items: flex-end; gap: 4mm; bottom: 0; max-width: 100% }

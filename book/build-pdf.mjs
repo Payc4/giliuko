@@ -105,6 +105,19 @@ if (book.safety) {
     <p class="safety__note">${esc(sf.note)}</p><p class="safety__src">${sf.sources.split(' · ').map(esc).join('<br>')}</p>
     <img class="corner safety__art" src="${img('berries')}" alt="">`)
 }
+// favourite products with discount codes (last content page)
+if (book.favorites) {
+  const fv = book.favorites
+  const list = items => `<ul class="fav__list">${items.map(([name, url]) => `<li><a href="${esc(url)}">${esc(name)}</a></li>`).join('')}</ul>`
+  page('favs', `<h2 class="ptitle">${esc(fv.title)}</h2><img class="div" src="${img('divider')}" alt="">
+    <p class="fav__intro">${esc(fv.intro)}</p>
+    <div class="fav__grid">${fv.groups.map(g => `<section class="fav__shop">
+      <header class="fav__head"><h3>${esc(g.shop)}</h3><span class="fav__site">${esc(g.site)}</span></header>
+      <p class="fav__code">${g.badge ? `<span class="fav__badge">${esc(g.badge)}</span>` : ''}Nuolaidos kodas <b>${esc(g.code)}</b></p>
+      ${list(g.items)}${g.more ? `<h4>${esc(g.more.title)}</h4>${list(g.more.items)}` : ''}
+    </section>`).join('')}</div>
+    <p class="fav__note">${esc(fv.note)}</p><img class="corner fav__art" src="${img('oakSprig')}" alt="">`)
+}
 // outro
 page('outro', `<img class="outro__acorn" src="${img('acornHero')}" alt=""><h2 class="ptitle">${esc(book.outroTitle)}</h2><img class="div" src="${img('divider')}" alt="">${book.outro.map(p => `<p>${esc(p)}</p>`).join('')}<p class="copy">${esc(book.copyright)}</p>`, { num: false })
 // contents body
@@ -137,6 +150,25 @@ p { margin: 0 0 .55em }
 .letter__photo > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9 }
 .letter__photo-img { position: absolute; left: 50%; top: 8%; width: 80%; transform: translateX(-50%) }
 .safety .inner { padding: 0 6mm }
+.favs .inner { padding: 0 4mm }
+.fav__intro { text-align: center; font: italic 500 15pt Cormorant; color: ${C.ink2}; margin: 0 0 7mm }
+.fav__art { position: absolute; left: -8mm; bottom: -6mm; width: 62mm; opacity: .95 }
+.fav__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; align-items: start }
+.fav__shop { background: rgba(255,255,255,.5); border: .3mm solid rgba(74,59,47,.12); border-radius: 4mm; padding: 5.5mm 6mm 4.5mm }
+.fav__shop:nth-child(3) { grid-column: 2; grid-row: 1 / span 2 }
+.fav__head { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm }
+.fav__head h3 { margin: 0; font: 600 19pt/1.1 Cormorant; color: ${C.ink} }
+.fav__site { font-size: 8pt; color: ${C.ink2}; letter-spacing: .02em }
+.fav__code { display: flex; align-items: center; gap: 2.5mm; margin: 2.5mm 0; padding: 2.4mm 3.2mm; border: .4mm dashed ${C.rose}; border-radius: 2.5mm; background: rgba(201,143,138,.07); font-size: 9.6pt; white-space: nowrap }
+.fav__code b { letter-spacing: .06em; color: ${C.moss} }
+.fav__badge { white-space: nowrap; font: 700 13pt Cormorant; color: ${C.rose} }
+.fav__shop h4 { margin: 3.5mm 0 1mm; font: 600 8.4pt Montserrat; letter-spacing: .14em; text-transform: uppercase; color: ${C.moss} }
+.fav__list { list-style: none; margin: 0; padding: 0 }
+.fav__list li { padding: 2.3mm 0; border-bottom: .3mm dotted rgba(74,59,47,.18); font-size: 10.8pt; line-height: 1.38 }
+.fav__list li:last-child { border-bottom: 0 }
+.fav__list a { color: ${C.ink}; text-decoration: none }
+.fav__list a::after { content: ' ↗'; color: ${C.rose}; font-size: .85em }
+.fav__note { text-align: center; margin: 5mm 0 0; font-size: 8.4pt; color: ${C.ink2} }
 .safety__list { list-style: none; padding: 0; margin: 2mm auto 0; max-width: 150mm }
 .safety__list li { display: flex; gap: 3.5mm; align-items: flex-start; padding: 3.2mm 0; border-bottom: .3mm dotted rgba(74,59,47,.2); font-size: 11.4pt; line-height: 1.55 }
 .safety__list li:last-child { border-bottom: 0 }

@@ -85,10 +85,12 @@ try {
   await page.goto(BASE + '/')
   assert.match(await page.textContent('h1'), /Giliuko meniu/)
   assert.match(await page.textContent('#pirkti'), /4,99 €/)
-  assert.equal((await page.$$('.recipes li')).length, 24)
+  assert.equal((await page.$$('.recipes li')).length, 8, 'only a taste of the recipes')
+  assert.match(await page.textContent('.recipes__more'), /dar 16 receptų/)
+  assert.equal((await fetch(BASE + '/img/page-contents.webp')).status, 404, 'the full recipe list is not public')
   assert.match(await page.textContent('.foot'), /labas@example\.com · Pirkimo taisyklės/)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'no sideways scroll on a phone')
-  step('landing: title, price, 24 recipes, contact, phone layout')
+  step('landing: title, price, 8 of 24 recipes, contact, phone layout')
 
   // ── no selling before the PDF is uploaded; then upload it on /admin
   const coBefore = await fetch(BASE + '/api/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: true }) })

@@ -77,19 +77,19 @@ p { margin: 0 0 .8em }
 .stats b { display: block; font: 600 40px/1 var(--serif); color: var(--moss) }
 .stats span { font-size: 13px; color: var(--ink-2) }
 .recipes { position: relative; padding: 30px clamp(18px, 5vw, 56px); border-radius: 22px; background: var(--card); border: 1px solid var(--line) }
-.recipes ol { margin: 0; padding-left: 26px; columns: 2; column-gap: 46px }
+.recipes ul { margin: 0; padding-left: 22px; columns: 2; column-gap: 46px }
 .recipes li { break-inside: avoid; padding: 6px 0 6px 4px; border-bottom: 1px dotted rgba(74, 59, 47, .18); font-size: 15px }
-.recipes li::marker { font: italic 600 18px var(--serif); color: var(--rose) }
+.recipes li::marker { color: var(--rose) }
+.recipes__more { margin: 20px 0 0; text-align: center; font: italic 600 21px/1.4 var(--serif); color: var(--moss) }
 .recipes__art { position: absolute; pointer-events: none }
 .recipes__art--l { width: 62px; left: -26px; bottom: -30px; transform: rotate(-14deg) }
 .recipes__art--r { width: 120px; right: -40px; top: -60px }
-@media (max-width: 640px) { .recipes ol { columns: 1 } .recipes__art--r { width: 86px; right: -14px; top: -48px } .recipes__art--l { display: none } }
+@media (max-width: 640px) { .recipes ul { columns: 1 } .recipes__art--r { width: 86px; right: -14px; top: -48px } .recipes__art--l { display: none } }
 
-.pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(12px, 3vw, 28px); margin: 0 auto 20px }
+.pages { display: grid; grid-template-columns: repeat(2, 1fr); max-width: 720px; gap: clamp(12px, 3vw, 28px); margin: 0 auto 20px }
 .page { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; overflow: hidden; box-shadow: 0 22px 40px -26px rgba(60, 45, 25, .6); transition: transform .25s }
 .page:hover { transform: translateY(-4px) rotate(-.4deg) }
 .page img { width: 100% }
-@media (max-width: 720px) { .pages { grid-template-columns: 1fr 1fr } .pages .page:nth-child(2) { display: none } }
 
 .letter { max-width: 720px; text-align: center }
 .letter h2 { font-style: italic; margin-bottom: 20px }

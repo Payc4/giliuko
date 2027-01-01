@@ -2,18 +2,20 @@
 // offer to buy. After buying or logging in, the same answers are moved into the account with one tap.
 // ?vaikas=<id> changes an existing child's answers, &k=<question id,...> only those questions.
 (async () => {
-  const { $, api, esc } = GM, stage = $('#stage'), params = new URLSearchParams(location.search), KEY = 'gm-quiz'
+  const { $, api, esc } = GM, stage = $('#stage'), params = new URLSearchParams(location.search)
   const guest = document.body.hasAttribute('data-guest')
   const quiz = await import($('link[rel=modulepreload]').href), all = quiz.QUESTIONS
+  const moved = guest ? null : await GM.adopt() // bought after doing the quiz: the answers are saved by now
   const me = guest ? { children: [], consent: true, chat: Boolean($('#asks')) } : await api('/api/as')
   const child = me.children.find(c => c.id === params.get('vaikas')), only = child && params.get('k')?.split(',')
   const qs = only ? all.filter(q => only.includes(q.id)) : all
   let answers = child ? structuredClone(child.answers) : {}, at = -1, consent = false
   // a new quiz survives a reload, and the trip to the payment page and back
+  const kept = child ? null : GM.draft.load()
+  let key = kept?.key || Date.now().toString(36) + Math.random().toString(36).slice(2), agreed = Boolean(kept?.agreed)
   const draft = {
-    load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && Date.now() - d.saved < 30 * 864e5 ? d : null } catch { return null } },
-    save(done = false) { if (!child) try { localStorage.setItem(KEY, JSON.stringify({ answers, at, done, saved: Date.now() })) } catch {} },
-    clear() { try { localStorage.removeItem(KEY) } catch {} },
+    load: GM.draft.load, clear() { GM.draft.clear(); agreed = false; key = Date.now().toString(36) + Math.random().toString(36).slice(2) },
+    save(done = false) { if (!child) GM.draft.save({ answers, at, done, key, agreed }) },
   }
 
   const NOTE = 'Tai bendri patarimai pagal viešas Pasaulio sveikatos organizacijos ir kitas vaikų sveikatos rekomendacijas. Jie nepakeičia gydytojo.'
@@ -108,6 +110,7 @@
     const asks = [...new Set([...list.map(t => t.ask), 'Ką šiandien pagaminti vakarienei?'])].slice(0, 3)
     if ($('#asks')) $('#asks').innerHTML = asks.map(a => `<li>${esc(a)}</li>`).join('')
     $('#offer').hidden = false
+    const keep = $('#keep'); keep.checked = agreed; keep.onchange = () => { agreed = keep.checked; draft.save(true) }
     stage.querySelector('h1').focus({ preventScroll: true })
   }
 
@@ -120,7 +123,7 @@
     const b = f.querySelector('[type=submit]'), msg = f.querySelector('.msg'); b.disabled = true; grow()
     try {
       // every asked question is sent, so a skipped one clears its old answer
-      const { child: c } = await api('/api/vaikas', { id: child?.id, consent, answers: Object.fromEntries(qs.map(q => [q.id, answers[q.id] ?? null])) })
+      const { child: c } = await api('/api/vaikas', { id: child?.id, key: child ? undefined : key, consent, answers: Object.fromEntries(qs.map(q => [q.id, answers[q.id] ?? null])) })
       draft.clear()
       if (only) { location.href = '/paskyra#' + c.id; return }
       done(c)
@@ -140,6 +143,7 @@
   }
 
   if (params.has('vaikas') && !child) { location.replace('/paskyra'); return }
+  if (moved && !child) { answers = moved.answers; return done(moved) }
   // arriving from the landing page with the first answer already tapped
   const first = params.get('t'), goal = all.find(q => q.id === 'tikslas')
   if (!child && goal.options.some(x => x.v === first) && !draft.load()) { answers.tikslas = { v: [first] }; history.replaceState(null, '', '/klausimynas'); if (guest) return show(0) }

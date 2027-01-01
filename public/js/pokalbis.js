@@ -1,8 +1,8 @@
 // The chat with Giliukas: one conversation per child, answers arrive word by word.
 (async () => {
   const { $, api, esc, md } = GM, log = $('#log'), input = $('#text'), send = $('#send'), params = new URLSearchParams(location.search)
-  const me = await api('/api/as')
-  let child = me.children.find(c => c.id === params.get('vaikas')) || me.children[0], working = false
+  const moved = await GM.adopt(), me = await api('/api/as')
+  let child = me.children.find(c => c.id === (params.get('vaikas') || moved?.id)) || me.children[0], working = false
   if (!child) { location.replace('/klausimynas'); return }
   const showLeft = n => { $('#left').textContent = n <= 10 ? ` Šiandien liko žinučių: ${n}.` : '' }
 
@@ -66,11 +66,15 @@
   input.addEventListener('input', size)
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); ask(input.value) } })
   $('#form').addEventListener('submit', e => { e.preventDefault(); ask(input.value) })
-  const pick = $('#child')
-  if (me.children.length > 1) {
-    pick.hidden = false; pick.innerHTML = me.children.map(c => `<option value="${c.id}"${c === child ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
-    pick.onchange = () => { if (working) { pick.value = child.id; return } child = me.children.find(c => c.id === pick.value); open() }
+  // one chat per child; a new child starts with the quiz, so Giliukas knows who he is talking about
+  const kids = $('#kids')
+  const tabs = () => { kids.innerHTML = me.children.map(c => `<button type="button" data-id="${c.id}"${c === child ? ' aria-current="true"' : ''}>${esc(c.name)}</button>`).join('') + (me.children.length < me.maxChildren ? '<a href="/klausimynas">+ Naujas vaikas</a>' : '') }
+  kids.onclick = e => {
+    const c = me.children.find(c => c.id === e.target.dataset.id)
+    if (!c || c === child || working) return
+    child = c; history.replaceState(null, '', '/pokalbis?vaikas=' + c.id); tabs(); open()
   }
+  tabs(); kids.querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' })
   const clear = $('#clear')
   clear.onclick = async () => {
     if (working) return

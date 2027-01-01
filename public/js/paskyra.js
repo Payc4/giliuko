@@ -1,6 +1,7 @@
 // Account page: children and their answers, what Giliukas remembers, the book, password, data.
 (async () => {
   const { $, api, esc, form } = GM, root = $('#acc')
+  await GM.adopt()
   const me = await api('/api/as')
   const OLD = 45 * 864e5 // small children change fast: after about six weeks we suggest a quick update
   const kid = c => `<section class="panel kid" id="${c.id}">
@@ -14,7 +15,7 @@
 
   root.innerHTML = `<h1>${me.name ? 'Sveiki, ' + esc(me.name.split(' ')[0]) : 'Mano paskyra'}</h1>
     ${me.generated ? '<div class="notice"><p>Dabar naudojate mūsų atsiųstą slaptažodį. Susikurkite savo, kurį lengviau prisiminsite.</p><a class="btn btn--sm btn--line" href="#slaptazodis">Keisti slaptažodį</a></div>' : ''}
-    ${me.children.length ? me.children.map(kid).join('') + '<p style="margin-top:16px"><a class="btn btn--line btn--sm" href="/klausimynas">Pridėti kitą vaiką</a></p>'
+    ${me.children.length ? me.children.map(kid).join('') + (me.children.length < me.maxChildren ? '<p style="margin-top:16px"><a class="btn btn--line btn--sm" href="/klausimynas">Pridėti kitą vaiką</a></p>' : '')
       : `<section class="panel rowline"><div><h3>Papasakokite apie savo vaiką</h3><p>20 trumpų klausimų, apie 3 minutes. ${me.chat ? 'Tada Giliukas galės patarti būtent jums.' : 'Gausite pirmuosius patarimus pagal amžių.'}</p></div><a class="btn" href="/klausimynas">Pradėti klausimyną</a></section>`}
     <h2>Jūsų knygelė</h2>
     <section class="panel rowline"><img class="acc__cover" src="/img/cover.webp" alt="" width="900" height="1274"><div><h3>Giliuko meniu (PDF)</h3><p>24 receptai visai šeimai</p></div><a class="btn btn--line" href="/paskyra/pdf">Atsisiųsti</a></section>

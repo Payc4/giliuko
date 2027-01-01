@@ -48,5 +48,21 @@ window.GM = (() => {
   }
   // advice from the quiz answers; each opens the chat with its question ready
   const tips = (c, chat) => c.tips.map(t => `<li><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p>${chat ? `<a href="/pokalbis?vaikas=${c.id}&amp;k=${encodeURIComponent(t.ask)}">${esc(t.ask)}</a>` : ''}</li>`).join('')
-  return { esc, api, md, form, tips, $: s => document.querySelector(s) }
+  // A visitor's finished quiz, kept in this browser. If they agreed to save it, any page of their account moves it in.
+  const KEY = 'gm-quiz'
+  const draft = {
+    load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && Date.now() - d.saved < 30 * 864e5 ? d : null } catch { return null } },
+    save(d) { try { localStorage.setItem(KEY, JSON.stringify({ ...d, saved: Date.now() })) } catch {} },
+    clear() { try { localStorage.removeItem(KEY) } catch {} },
+  }
+  /** Returns the new child, or null (nothing waiting, no consent, or not logged in: then the answers stay for later). */
+  async function adopt() {
+    const d = draft.load(); if (!d?.done || !d.agreed) return null
+    try {
+      const res = await fetch('/api/vaikas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answers: d.answers, consent: true, key: d.key }) })
+      if (!res.ok) return null
+      const { child } = await res.json(); draft.clear(); return child
+    } catch { return null }
+  }
+  return { esc, api, md, form, tips, draft, adopt, $: s => document.querySelector(s) }
 })()

@@ -35,7 +35,7 @@ const vars = {
   // optional: only shown if CONTACT_EMAIL is set
   HELP: env.CONTACT_EMAIL ? `Jei kilo problemų, parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
   FOOT_CONTACT: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a> · ` : '',
-  CONTACT_LINK: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
+  CONTACT_LINK: env.CONTACT_EMAIL ? ` el. paštu <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
 }
 const cache = new Map()
 async function template(name) {

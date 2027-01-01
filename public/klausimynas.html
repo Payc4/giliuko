@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="lt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f7f1e3">
+  <title>Klausimynas | Giliuko meniu</title>
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/app.js" defer></script>
+  <script src="/js/klausimynas.js" defer></script>
+</head>
+<body class="app quiz">
+  <header class="bar">
+    <a class="brand" href="/"><img src="/img/acornHero.webp" alt="" width="420" height="455"><span>Giliuko meniu</span></a>
+    <nav aria-label="Paskyra">
+      <a href="/pokalbis">Giliukas</a>
+      <a href="/paskyra">Paskyra</a>
+    </nav>
+  </header>
+  <main class="quiz__main">
+    <div class="twig" id="twig" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0" aria-label="Klausimyno eiga"></div>
+    <div id="stage" class="stage" aria-live="polite"><p class="center small">Kraunama…</p></div>
+  </main>
+</body>
+</html>

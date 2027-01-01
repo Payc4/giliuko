@@ -1,0 +1,102 @@
+/* Account, quiz and chat: same paper, olive and serif as the shop (site.css) */
+[hidden] { display: none !important }
+:focus-visible { outline: 2px solid var(--moss); outline-offset: 3px }
+.btn--line { background: none; color: var(--moss); border: 1.5px solid var(--olive); box-shadow: none }
+.btn--line:hover { background: rgba(125, 138, 90, .12) }
+.btn--danger { background: #a2463d } .btn--danger:hover { background: #87372f }
+.link { padding: 8px 4px; border: 0; background: none; color: var(--moss); font: 500 14.5px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
+.msg { min-height: 1.5em; margin: 6px 0; font-size: 14.5px; color: #a2463d } .msg.ok { color: var(--moss) }
+.field { display: block; margin: 0 0 14px; text-align: left; font-weight: 500; font-size: 14.5px }
+.field input, .field select, .field textarea { display: block; width: 100%; min-height: 50px; margin-top: 6px; padding: 0 16px; border: 1.5px solid rgba(125, 138, 90, .45); border-radius: 14px; background: #fffefb; color: var(--ink); font: 400 16px var(--sans) }
+.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--olive); outline-offset: 1px }
+.field .small { display: block; margin-top: 5px; font-weight: 400 }
+.check { display: flex; align-items: flex-start; gap: 10px; text-align: left; font-size: 14.5px; line-height: 1.5; cursor: pointer }
+.check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--olive) }
+.login h1 { font-size: clamp(36px, 8vw, 46px); margin-bottom: 20px }
+.login .simple__acorn { width: 84px }
+.login__more { margin: 12px 0 }
+
+.app { min-height: 100dvh; display: flex; flex-direction: column }
+.bar { flex: none; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line) }
+.bar nav { display: flex; gap: 4px }
+.bar nav a { padding: 9px 14px; border-radius: 999px; color: var(--ink-2); font-weight: 500; font-size: 14.5px; text-decoration: none }
+.bar nav a:hover { color: var(--moss) } .bar nav a[aria-current] { background: rgba(125, 138, 90, .16); color: #4d5a37 }
+@media (max-width: 480px) { .bar .brand span { display: none } }
+
+/* ── quiz: an oak twig that grows a leaf with every answer */
+.quiz__main { flex: 1; width: 100%; max-width: 680px; margin: 0 auto; padding: 14px 20px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column }
+.twig svg { display: block; width: 100%; height: auto; overflow: visible }
+.twig .stem { fill: none; stroke: #b79c78; stroke-width: 2.6; stroke-linecap: round }
+.twig .leaf { fill: var(--paper-2); stroke: rgba(125, 138, 90, .5); stroke-width: 1; transition: fill .5s, transform .5s cubic-bezier(.3, 1.6, .5, 1); transform: scale(.55); transform-box: fill-box; transform-origin: 50% 100% }
+.twig .leaf.on { fill: var(--olive); stroke: var(--moss); transform: none } .twig .leaf.on:nth-child(3n) { fill: #98a574 } .twig .leaf.now { stroke: var(--rose); stroke-width: 1.8 }
+.stage { flex: 1; display: flex; flex-direction: column; padding-top: clamp(14px, 4vh, 40px) }
+.stage h1 { font-size: clamp(31px, 7vw, 44px); line-height: 1.1; text-wrap: balance }
+.stage .part { margin: 0 0 8px; color: #a2665f; font-size: 14px; font-weight: 500 }
+.stage .help { margin: 12px 0 0; color: var(--ink-2) }
+.stage form { flex: 1; display: flex; flex-direction: column }
+.opts { display: grid; gap: 10px; margin: 24px 0 0; padding: 0; border: 0 }
+.opts--two { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) }
+.opt { position: relative; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 11px 18px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); font-weight: 500; line-height: 1.35; cursor: pointer; transition: border-color .15s, background .15s }
+.opt:hover { border-color: var(--olive) }
+.opt input { position: absolute; opacity: 0; width: 1px; height: 1px }
+.opt i { flex: none; width: 22px; height: 22px; border: 1.5px solid var(--sage); border-radius: 50%; background: #fff }
+.opt [type=checkbox] + i { border-radius: 7px }
+.opt small { display: block; font-weight: 400; font-size: 13.5px; color: var(--ink-2) }
+.opt:has(:checked) { border-color: var(--olive); background: #f0f0dd } .opt:has(:checked) i { border-color: var(--moss); background: var(--moss) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.3l2.7 2.7L12 5.6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
+.opt:has(:focus-visible) { outline: 2px solid var(--moss); outline-offset: 2px }
+.stage .field { margin-top: 20px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.stage__nav { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 22px 0 10px; background: linear-gradient(transparent, var(--paper) 22px) }
+.stage__nav .btn { margin-left: auto; min-width: 128px }
+.consentbox { margin: 20px 0; padding: 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--line) }
+.intro { text-align: center } .intro > img { width: 150px; margin: 0 auto 14px } .intro .btn { align-self: center }
+
+/* what the answers say: tips that open the chat with a question ready */
+.tips { display: grid; gap: 14px; margin: 24px 0; padding: 0; list-style: none }
+.tips li { padding: 18px 20px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); text-align: left }
+.tips h3 { margin: 0 0 6px; font: 600 23px/1.15 var(--serif) } .tips p { margin: 0 0 8px; font-size: 15px }
+.tips a { font-weight: 500; font-size: 14.5px; text-underline-offset: 3px }
+
+/* ── account */
+.acc { width: 100%; max-width: 860px; margin: 0 auto; padding: 30px 20px 70px }
+.acc h1 { font-size: clamp(38px, 8vw, 54px); margin-bottom: 22px }
+.acc h2 { text-align: left; font-size: 31px; margin: 44px 0 14px } .acc h3 { margin: 0; font: 600 22px var(--serif) }
+.panel { padding: clamp(18px, 4vw, 28px); border-radius: 22px; background: var(--card); border: 1px solid var(--line) }
+.panel + .panel { margin-top: 16px }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 22px; padding: 14px 18px; border-radius: 16px; background: #f3e3dd } .notice p { flex: 1 1 260px; margin: 0; font-size: 15px }
+.kid__top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px }
+.kid__top div { flex: 1 1 180px } .kid__top h2 { margin: 0; font-size: 38px } .kid__top p { margin: 2px 0 0; color: var(--ink-2) }
+.kid details { margin-top: 16px; border-top: 1px solid var(--line) }
+.acc summary { padding: 14px 0 4px; cursor: pointer; font-weight: 600 }
+.answers { margin: 6px 0 0 } .answers div { display: grid; grid-template-columns: 150px 1fr auto; gap: 4px 14px; padding: 9px 0; border-bottom: 1px dotted rgba(74, 59, 47, .18); font-size: 15px }
+.answers dt { color: var(--ink-2) } .answers dd { margin: 0; overflow-wrap: anywhere } .answers a { font-size: 14px }
+@media (max-width: 560px) { .answers div { grid-template-columns: 1fr auto } .answers dt { grid-column: 1 / -1; font-size: 13.5px } }
+.facts { margin: 8px 0 0; padding: 0; list-style: none } .facts li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 15px } .facts span { flex: 1 }
+.rowline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px } .rowline > div { flex: 1 1 240px } .rowline p { margin: 2px 0 0; color: var(--ink-2); font-size: 15px }
+.acc form { max-width: 420px; margin-top: 14px }
+.acc__cover { width: 64px; border-radius: 3px 6px 6px 3px; box-shadow: 0 10px 18px -12px rgba(60, 45, 25, .7) }
+
+/* ── chat */
+.talk { height: 100dvh; overflow: hidden }
+.talk__main { flex: 1; min-height: 0; width: 100%; max-width: 780px; margin: 0 auto; display: flex; flex-direction: column }
+.talk__who { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line) }
+.talk__who img { width: 40px } .talk__who div { flex: 1; min-width: 0 } .talk__who h1 { font-size: 25px } .talk__who p { margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.talk__who select { max-width: 42%; min-height: 42px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: 500 15px var(--sans) }
+.talk__log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 18px 10px; display: flex; flex-direction: column; gap: 14px; outline-offset: -3px }
+.say { max-width: min(86%, 600px); padding: 13px 17px; border-radius: 20px; overflow-wrap: anywhere }
+.say--me { align-self: flex-end; border-bottom-right-radius: 6px; background: #dfe3c8; white-space: pre-wrap }
+.say--gil { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--card); border: 1px solid var(--line) }
+.say--sos { border: 2px solid #b3554b; background: #fdf3ef }
+.say > :first-child { margin-top: 0 } .say > :last-child { margin-bottom: 0 } .say ul, .say ol { margin: 0 0 .8em; padding-left: 1.3em } .say li { margin: 3px 0 } .say h4 { margin: 14px 0 4px; font: 600 20px var(--serif) }
+.say a[href^="tel"] { font-weight: 600; white-space: nowrap }
+.tbl { overflow-x: auto; margin: 0 0 .8em } .tbl table { border-collapse: collapse; font-size: 14.5px } .tbl td, .tbl th { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.dots { display: inline-flex; gap: 5px; padding: 6px 0 } .dots b { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); animation: dot 1.2s infinite } .dots b:nth-child(2) { animation-delay: .15s } .dots b:nth-child(3) { animation-delay: .3s }
+@keyframes dot { 30% { transform: translateY(-5px); background: var(--olive) } 60% { transform: none } }
+.saved { align-self: flex-start; margin: -6px 0 0 6px; font-size: 13.5px; color: var(--ink-2) }
+.fail { align-self: center; margin: 0; text-align: center; font-size: 14.5px; color: #a2463d }
+.asks { display: flex; flex-wrap: wrap; gap: 9px; align-self: flex-start } .asks button { padding: 10px 16px; border: 1.5px solid var(--olive); border-radius: 18px; background: none; color: #4d5a37; font: 500 14.5px/1.35 var(--sans); text-align: left; cursor: pointer } .asks button:hover { background: rgba(125, 138, 90, .12) }
+.talk__form { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: end; padding: 10px 18px max(10px, env(safe-area-inset-bottom)) }
+.talk__form textarea { min-height: 50px; max-height: 160px; padding: 12px 18px; border: 1.5px solid rgba(125, 138, 90, .45); border-radius: 24px; background: #fffefb; color: var(--ink); font: 400 16px/1.5 var(--sans); resize: none }
+.talk__form textarea:focus { outline: 2px solid var(--olive); outline-offset: 1px }
+.talk__note { grid-column: 1 / -1; margin: 0; text-align: center; font-size: 12.5px; line-height: 1.45; color: var(--ink-2) }
+@media (prefers-reduced-motion: reduce) { .twig .leaf { transition: none } .dots b { animation: none } }

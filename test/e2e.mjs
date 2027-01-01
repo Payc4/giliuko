@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { createServer as tcp } from 'node:net'
 import { createServer as http } from 'node:http'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHmac, randomBytes } from 'node:crypto'
@@ -61,12 +61,34 @@ const fake = http(async (req, res) => {
 })
 await new Promise(r => fake.listen(FAKE_PORT, '127.0.0.1', r))
 
+// ── fake Claude: the safety check, the answer check, and a streamed answer that shows what it was told
+const aiCalls = []; let aiDown = false
+const ai = http(async (req, res) => {
+  let raw = ''; for await (const c of req) raw += c
+  const b = JSON.parse(raw), last = b.messages.at(-1).content; aiCalls.push(b)
+  const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
+  if (req.headers['x-api-key'] !== 'sk-ant-fake') return send(401, { error: { message: 'bad key' } })
+  if (aiDown) return send(529, { error: { message: 'overloaded' } })
+  const tool = b.tools?.[0].name
+  if (tool === 'triage') {
+    const sos = /prarijo bateriją/.test(last.split('Message: ').at(-1))
+    return send(200, { content: [{ type: 'tool_use', id: 't', name: tool, input: { situation: sos ? 'happening_now' : 'none', red_flag: sos ? 'daiktas' : 'none', facts: /žuvies/.test(last.split('Message: ').at(-1)) ? [{ kind: 'alergija', text: 'Alergija žuviai' }] : [] } }] })
+  }
+  if (tool === 'review') return send(200, { content: [{ type: 'tool_use', id: 'r', name: tool, input: /medaus/.test(last) ? { ok: false, corrected: 'Tiks košė su trintu bananu, **be medaus**.' } : { ok: true } }] })
+  res.writeHead(200, { 'content-type': 'text/event-stream' })
+  const ev = o => res.write(`event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`)
+  for (const t of /saldžiai/.test(last) ? ['Įdėkite šaukštelį ', 'medaus.'] : ['Siūlau **Giliuko', ' lietinius** – jie greiti.\n\n- pirma\n- antra <img src=x onerror=alert(1)>']) { ev({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } }); await new Promise(r => setTimeout(r, 40)) }
+  ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }); res.end()
+})
+await new Promise(r => ai.listen(0, '127.0.0.1', r))
+
 const PORT = 4894, BASE = `http://127.0.0.1:${PORT}`, WHSEC = 'whsec_test_' + randomBytes(8).toString('hex')
 const dataDir = await mkdtemp(join(tmpdir(), 'gm-'))
 const server = spawn(process.execPath, ['server.js'], {
   cwd: new URL('..', import.meta.url).pathname,
   env: { ...process.env, PORT: String(PORT), BASE_URL: BASE, DATA_DIR: dataDir, STRIPE_API: FAKE, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC,
     SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_SECURE: 'false', SMTP_USER: '', MAIL_FROM: 'shop@example.com', CONTACT_EMAIL: 'labas@example.com',
+    ANTHROPIC_API_BASE: `http://127.0.0.1:${ai.address().port}`, ANTHROPIC_API_KEY: 'sk-ant-fake', CHAT_DAILY_LIMIT: '6',
     ADMIN_PASSWORD: 'test-pass', MAX_DOWNLOADS: '3', MAX_DEVICES: '2' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -81,7 +103,7 @@ try {
   // ── landing on a phone
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true })
   page.on('pageerror', e => errors.push(e.message))
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => { if (m.type() === 'error' && !/status of (400|403|429|503)/.test(m.text())) errors.push(m.text()) })
   await page.goto(BASE + '/')
   assert.match(await page.textContent('h1'), /Giliuko meniu/)
   assert.match(await page.textContent('#pirkti'), /4,99 €/)
@@ -213,6 +235,131 @@ try {
   assert.equal(adm.status, 200); assert.match(html, /Pirkimai: 2 · 9\.98 €/); assert.match(html, /Įrenginiai/); assert.ok(html.includes('ruta@example.com') && html.includes('jonas@example.com'))
   step('/admin: password, purchases and total')
 
+  // ── the account made by the purchase
+  const readable = m => m.replace(/=\n/g, '').replace(/(?:=[0-9A-F]{2})+/g, h => Buffer.from(h.replace(/=/g, ''), 'hex').toString('utf8'))
+  const password = m => /Slaptažodis: ([a-z0-9]{10})\n/.exec(readable(m))?.[1]
+  const users = async () => Promise.all((await readdir(join(dataDir, 'users'))).filter(f => f.endsWith('.json')).map(async f => JSON.parse(await readFile(join(dataDir, 'users', f), 'utf8'))))
+  const pwRuta = password(mails[0]), pwJonas = password(mails[1])
+  assert.ok(pwRuta && pwJonas && pwRuta !== pwJonas); assert.equal(password(mails[2]), undefined, 'a resent link never carries a password')
+  assert.equal((await users()).length, 2)
+  for (const f of await readdir(join(dataDir, 'users'))) assert.ok(!(await readFile(join(dataDir, 'users', f), 'utf8')).includes(pwRuta), 'only a hash is stored')
+  assert.ok(!log.includes(pwRuta) && !log.includes(pwJonas), 'passwords never reach the log')
+  const post = (path, body, cookie = '', extra = {}) => fetch(BASE + path, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', cookie, ...extra }, body: JSON.stringify(body) })
+  const session = r => /gm_s=[^;]+/.exec(r.headers.get('set-cookie') || '')?.[0]
+  const login = (email, pw) => post('/api/prisijungti', { email, password: pw })
+  const wrong = await login('jonas@example.com', 'neteisingas'), unknown = await login('niekas@example.com', 'neteisingas')
+  assert.equal(wrong.status, 401); assert.deepEqual(await wrong.json(), await unknown.json())
+  const inJonas = session(await login(' Jonas@Example.com ', pwJonas + ' ')); assert.ok(inJonas)
+  assert.equal((await fetch(BASE + '/api/as', { headers: { cookie: inJonas.slice(0, -2) + 'xx' } })).status, 401, 'a changed cookie is refused')
+  assert.equal((await fetch(BASE + '/api/as')).status, 401)
+  assert.equal((await fetch(BASE + '/api/atsijungti', { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain', cookie: inJonas } })).status, 415, 'forms on other sites cannot post here')
+  for (const p of ['/paskyra', '/klausimynas', '/pokalbis', '/paskyra/pdf', '/paskyra/duomenys']) { const r = await fetch(BASE + p, { redirect: 'manual' }); assert.equal(r.status, 303, p); assert.match(r.headers.get('location'), /^\/prisijungti/) }
+  step('buying makes an account; its random password is emailed once, stored only as a hash, and logs in')
+
+  // the thank-you page logs the buyer in, but only into an account this purchase made
+  const again = 'cs_test_again1'; sessions.set(again, { id: again, payment_status: 'paid', status: 'complete', amount_total: 499, currency: 'eur', metadata: { product: 'giliuko-meniu-lt' }, customer_details: { email: 'jonas@example.com' } })
+  const ty = await fetch(`${BASE}/aciu?session_id=${again}`); assert.equal(session(ty), undefined, 'paying with someone else\'s email does not open their account'); assert.match(await ty.text(), /prie jūsų paskyros/)
+  await new Promise(r => setTimeout(r, 300)); assert.equal(password(mails.at(-1)), undefined); assert.match(readable(mails.at(-1)), /įprastu slaptažodžiu/); assert.equal((await users()).length, 2)
+  step('a second purchase keeps the same account and password, and never logs a stranger in')
+
+  // ── the quiz, on a phone, as the buyer who just paid (already logged in from the thank-you page)
+  await page.goto(BASE + '/klausimynas')
+  await page.click('button[type=submit]'); assert.match(await page.textContent('.msg'), /sutikimą/)
+  await page.check('[name=c]'); await page.click('button[type=submit]')
+  await page.fill('[name=t]', 'Ąžuolas'); await page.click('button[type=submit]')
+  const born = new Date(); born.setMonth(born.getMonth() - 9)
+  await page.click('button[type=submit]'); assert.match(await page.textContent('.msg'), /metus ir mėnesį/)
+  await page.selectOption('[name=y]', String(born.getFullYear())); await page.selectOption('[name=m]', String(born.getMonth() + 1).padStart(2, '0')); await page.click('button[type=submit]')
+  const pick = async (...v) => { for (const x of v) await page.click(`.opt:has([value="${x}"])`) }, nextQ = () => page.click('button[type=submit]'), at = t => page.waitForFunction(t => document.querySelector('#stage h1')?.textContent.includes(t), t)
+  await at('laiku'); await pick('laiku'); await at('pieną')
+  await pick('negeria', 'mamos'); assert.equal(await page.isChecked('[value=negeria]'), false, '"none" and an answer exclude each other'); await nextQ()
+  await at('kietu'); await page.reload(); await page.check('[name=c]'); assert.match(await page.textContent('button[type=submit]'), /Tęsti/); await nextQ(); await at('kietu') // a reload loses nothing
+  await pick('tyres'); await at('valgo?'); await pick('isrankus'); await at('bent kartą'); await pick('darzoves', 'kruopas'); await nextQ()
+  await at('alergijų'); await pick('kiausiniai'); await page.fill('[name=other]', 'braškės'); await nextQ()
+  await at('ypatumų'); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+  for (let i = 8; i < 20; i++) { const h = await page.textContent('#stage h1'); await page.click('[data-skip]'); if (i < 19) await page.waitForFunction(h => document.querySelector('#stage h1').textContent !== h, h) }
+  await at('Ačiū!'); const tipsText = await page.textContent('.tips')
+  assert.match(tipsText, /kiaušiniai, braškės/); assert.match(tipsText, /medaus/)
+  const rutaU = (await users()).find(u => u.email === 'ruta@example.com'), kidId = rutaU.children[0].id
+  assert.equal(rutaU.children[0].answers.vardas, 'Ąžuolas'); assert.ok(rutaU.consent.at); assert.equal(rutaU.children[0].answers.miegas, undefined)
+  step('quiz: consent first, 20 questions, skipping, reload, advice from the answers')
+
+  // ── the chat sees the answers
+  await page.click('.stage__nav a.btn'); await page.waitForSelector('.asks button')
+  const ask = async t => { const n = await page.locator('.say').count(); await page.fill('#text', t); await page.click('#send'); await page.waitForFunction(n => document.querySelectorAll('.say').length === n + 2 && !document.querySelector('#send').disabled, n); return page.locator('.say').last() }
+  let a1 = await ask('Ką gaminti? Jis negali žuvies')
+  assert.match(await a1.innerHTML(), /<strong>Giliuko lietinius<\/strong>, jie greiti/); assert.equal(await a1.locator('img').count(), 0, 'no HTML from the AI'); assert.equal(await a1.locator('li').count(), 2)
+  assert.match(await page.textContent('.saved'), /Alergija žuviai/)
+  const main = aiCalls.filter(c => c.stream).at(-1), sys = main.system[1].text
+  assert.match(sys, /Ąžuolas/); assert.match(sys, /9 mėnesiai/); assert.match(sys, /Kiaušiniai, braškės/); assert.match(sys, /Alergija žuviai/); assert.match(main.system[0].text, /recipes is not available/); assert.ok(main.system[0].cache_control)
+  assert.ok(!JSON.stringify(aiCalls).includes('ruta@example.com'), 'the email never goes to the AI')
+  step('chat: streams an answer built on the quiz answers, remembers a new allergy, shows no raw HTML')
+  a1 = await ask('Kaip padaryti saldžiai?'); assert.equal((await a1.textContent()).trim(), 'Tiks košė su trintu bananu, be medaus.'); assert.match(aiCalls.at(-1).system, /no honey/)
+  step('chat: an answer that breaks a rule (honey before 12 months) is corrected')
+  const streams = aiCalls.filter(c => c.stream).length
+  a1 = await ask('Jis prarijo bateriją!'); assert.match(await a1.textContent(), /^Skambinkite 112/); assert.match(await a1.getAttribute('class'), /sos/); assert.equal(aiCalls.filter(c => c.stream).length, streams, 'the AI does not answer emergencies')
+  assert.equal((await users()).find(u => u.email === 'ruta@example.com').usage.today, 2, 'an emergency does not use up a message')
+  step('chat: an emergency gets the fixed "call 112" answer')
+  await page.reload(); await page.waitForSelector('.say--sos'); assert.equal(await page.locator('.say').count(), 7)
+  aiDown = true; await page.fill('#text', 'Labas'); await page.click('#send'); await page.waitForSelector('.fail'); assert.match(await page.textContent('.fail'), /užsiėmęs/); assert.equal(await page.inputValue('#text'), 'Labas', 'the message is not lost'); aiDown = false
+  await new Promise(r => setTimeout(r, 100)); assert.equal((await users()).find(u => u.email === 'ruta@example.com').usage.today, 2, 'a failed answer is not counted')
+  step('chat: history is kept; when the AI is down the message stays and is not counted')
+
+  // limits, and nobody reaches someone else's child
+  assert.equal((await post('/api/pokalbis', { id: kidId, text: 'Labas' }, inJonas)).status, 404)
+  assert.equal((await fetch(`${BASE}/api/pokalbis?vaikas=${kidId}`, { headers: { cookie: inJonas } })).status, 404)
+  assert.equal((await post('/api/vaikas', { id: kidId, answers: { vardas: 'X' } }, inJonas)).status, 404)
+  assert.equal((await post('/api/vaikas', { answers: { vardas: 'Ona', gimimas: '2025-01' } }, inJonas)).status, 400, 'no consent, nothing saved')
+  const ona = (await (await post('/api/vaikas', { consent: true, answers: { vardas: 'Ona', gimimas: '2025-01', miegas: 'nesąmonė' } }, inJonas)).json()).child; assert.equal(ona.answers.miegas, undefined)
+  for (let i = 0; i < 6; i++) assert.match(await (await post('/api/pokalbis', { id: ona.id, text: 'Labas' }, inJonas)).text(), /event: done/)
+  const over = await post('/api/pokalbis', { id: ona.id, text: 'Labas' }, inJonas); assert.equal(over.status, 429); assert.match((await over.json()).error, /112/)
+  step('daily limit; other people\'s children stay private')
+
+  // ── the recipe text, uploaded by the owner
+  assert.equal((await fetch(BASE + '/admin/receptai', { method: 'PUT', body: 'x'.repeat(500) })).status, 401)
+  assert.equal((await fetch(BASE + '/admin/receptai', { method: 'PUT', headers: auth, body: 'per trumpas' })).status, 400)
+  assert.equal((await fetch(BASE + '/admin/receptai', { method: 'PUT', headers: auth, body: 'RECEPTAS 1 Slaptas bandomasis receptas. '.repeat(10) })).status, 200)
+  await page.reload(); await page.waitForSelector('.say--sos'); await ask('Koks receptas?'); assert.match(aiCalls.filter(c => c.stream).at(-1).system[0].text, /Slaptas bandomasis/)
+  step('Giliukas reads the recipes the owner uploads')
+
+  // ── account page: change one answer, forget a fact, change the password
+  await page.goto(BASE + '/paskyra'); await page.waitForSelector('.kid'); assert.match(await page.textContent('.notice'), /atsiųstą slaptažodį/)
+  await page.click('summary:has-text("Klausimyno atsakymai")'); await page.click('[aria-label="Keisti: Miegas per parą"]'); await at('per parą'); await pick('12_14'); await nextQ(); await page.waitForSelector('.kid')
+  const k2 = (await users()).find(u => u.email === 'ruta@example.com').children[0]; assert.equal(k2.answers.miegas, '12_14'); assert.equal(k2.answers.vardas, 'Ąžuolas', 'the other answers stay')
+  await page.click('summary:has-text("įsiminė")'); await page.click('[data-fact]'); await page.waitForFunction(() => !document.querySelector('.facts li')); assert.equal((await users()).find(u => u.email === 'ruta@example.com').children[0].facts.length, 0)
+  const other = session(await login('ruta@example.com', pwRuta))
+  await page.fill('#pw [name=password]', 'trumpas'); await page.click('#pw button'); await page.waitForFunction(() => /bent 8/.test(document.querySelector('#pw .msg').textContent))
+  await page.fill('#pw [name=password]', 'mano slaptas žodis 1'); await Promise.all([page.waitForNavigation(), page.click('#pw button')]); await page.waitForSelector('#pw [name=current]')
+  assert.equal((await fetch(BASE + '/api/as', { headers: { cookie: other } })).status, 401, 'other devices are logged out')
+  assert.equal((await login('ruta@example.com', pwRuta)).status, 401); assert.equal((await login('ruta@example.com', 'mano slaptas žodis 1')).status, 200)
+  await page.fill('#pw [name=current]', 'blogas'); await page.fill('#pw [name=password]', 'dar kitas slaptas'); await page.click('#pw button'); await page.waitForFunction(() => /neteisingas/.test(document.querySelector('#pw .msg').textContent))
+  const [bookDl] = await Promise.all([page.waitForEvent('download'), page.click('a[href="/paskyra/pdf"]')]); assert.equal(bookDl.suggestedFilename(), 'Giliuko-meniu.pdf')
+  const mine = await (await page.request.get(BASE + '/paskyra/duomenys')).text(); assert.ok(mine.includes('Ąžuolas') && !mine.includes('scrypt'))
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+  step('account: edit an answer, forget a fact, change the password, download the book and the data')
+
+  // ── forgotten password, also for someone who bought before accounts existed
+  const n0 = mails.length; await rm(join(dataDir, 'users', (await users()).find(u => u.email === 'jonas@example.com').id + '.json'))
+  const f1 = await post('/api/pamirsau', { email: 'ruta@example.com' }), f2 = await post('/api/pamirsau', { email: 'nera@example.com' }); assert.deepEqual(await f1.json(), await f2.json())
+  for (let i = 0; i < 30 && mails.length < n0 + 1; i++) await new Promise(r => setTimeout(r, 100))
+  await new Promise(r => setTimeout(r, 200)); assert.equal(mails.length, n0 + 1)
+  const link = /http\S+slaptazodis\?kodas=\S+/.exec(readable(mails.at(-1)))[0]
+  await page.click('#out'); await page.waitForURL(BASE + '/'); assert.match(await page.textContent('.top__login'), /Prisijungti/)
+  await page.goto(link); assert.ok(!page.url().includes('kodas')); await page.fill('[name=password]', 'visai naujas 22'); await page.click('button[type=submit]'); await page.waitForURL(/paskyra/)
+  assert.equal((await post('/api/slaptazodis', { code: link.split('kodas=')[1], password: 'dar kartą tas pats' })).status, 400, 'the link works once')
+  step('forgotten password: emailed link, works once, same answer for unknown emails')
+
+  // ── admin sends a new login; account deletion
+  const before = mails.length, rt = (await purchases()).find(p => p.email === 'ruta@example.com').token
+  const al = await fetch(BASE + '/admin/prisijungimas', { method: 'POST', redirect: 'manual', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: 'token=' + rt }); assert.match(al.headers.get('location'), /sent/)
+  assert.equal(mails.length, before + 1); const pw3 = password(mails.at(-1)); assert.equal((await login('ruta@example.com', pw3)).status, 200)
+  const admin2 = await (await fetch(BASE + '/admin', { headers: auth })).text(); assert.match(admin2, /įjungtas/); assert.match(admin2, /vaikų: 1/); assert.ok(!admin2.includes('Ąžuolas'), 'the owner does not see children\'s data')
+  const c3 = session(await login('ruta@example.com', pw3)); assert.equal((await post('/api/paskyra/istrinti', {}, c3)).status, 200)
+  assert.equal((await users()).some(u => u.email === 'ruta@example.com'), false); assert.equal((await fetch(BASE + '/api/as', { headers: { cookie: c3 } })).status, 401)
+  step('admin can email a new login; deleting the account removes the child\'s answers and chats')
+  for (let i = 0; i < 9; i++) await login('kazkas@example.com', 'spelioju' + i)
+  assert.equal((await login('kazkas@example.com', 'x')).status, 429); step('password guessing is stopped')
+
   // ── other pages
   for (const p of ['/taisykles']) assert.equal((await fetch(BASE + p)).status, 200)
   const home = await (await fetch(BASE + '/')).text()
@@ -224,5 +371,5 @@ try {
 } catch (e) {
   console.error('\nFAILED:', e); console.error(log.slice(-2500)); process.exitCode = 1
 } finally {
-  await browser.close(); server.kill(); smtp.close(); fake.close(); await rm(dataDir, { recursive: true, force: true })
+  await browser.close(); server.kill(); smtp.close(); fake.close(); ai.close(); await rm(dataDir, { recursive: true, force: true })
 }

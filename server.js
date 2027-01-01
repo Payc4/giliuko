@@ -1,4 +1,5 @@
-// Giliuko meniu shop: landing page, Stripe Checkout (one-time), PDF delivery by personal link + email.
+// Giliuko meniu: landing page, Stripe Checkout (one-time), PDF delivery by personal link + email,
+// and the buyer's account (made at purchase) with the quiz and the chat with Giliukas (lib/app.js).
 import { createServer } from 'node:http'
 import { readFile, stat, writeFile, rename, mkdir } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
@@ -7,7 +8,11 @@ import { join, extname, normalize } from 'node:path'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createCheckout, getCheckout, sendReceipt, verifyWebhook, stripeReady } from './lib/stripe.js'
 import { createStore } from './lib/store.js'
-import { sendLink, mailReady } from './lib/mail.js'
+import { sendLink, sendLogin, sendReset, mailReady } from './lib/mail.js'
+import { createAccounts } from './lib/accounts.js'
+import { sessionSecret } from './lib/auth.js'
+import { createApp } from './lib/app.js'
+import { chatReady, MODEL } from './lib/claude.js'
 
 const ROOT = new URL('.', import.meta.url).pathname
 const PUBLIC = join(ROOT, 'public')
@@ -22,6 +27,11 @@ const productInfo = () => stat(PRODUCT.file).catch(() => null)
 const MAX_DOWNLOADS = Number(env.MAX_DOWNLOADS || 30)
 const MAX_DEVICES = Number(env.MAX_DEVICES || 3) // a personal link works in this many browsers; a forwarded link stops there
 const store = createStore(DATA_DIR)
+const accounts = createAccounts(DATA_DIR)
+const LOGIN_URL = `${BASE_URL}/prisijungti`
+// the recipe text Giliukas reads: paid content, uploaded on /admin like the PDF
+const BOOK_TEXT = join(DATA_DIR, 'products', 'receptai.txt')
+const CHAT_DAILY = Number(env.CHAT_DAILY_LIMIT || 30), CHAT_MONTHLY = Number(env.CHAT_MONTHLY_LIMIT || 300)
 
 const priceText = (PRICE_CENTS / 100).toFixed(2).replace('.', ',') + ' €'
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -30,7 +40,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 
 // ── page templates: {{PRICE}} etc. filled from settings; own file links get ?v=<content hash> so redeploys never mix old and new files
 const vars = {
-  PRICE: priceText, BASE_URL,
+  PRICE: priceText, BASE_URL, CHAT_DAILY: String(CHAT_DAILY), CHAT_MONTHLY: String(CHAT_MONTHLY),
   CONTACT_EMAIL: esc(env.CONTACT_EMAIL || ''),
   // optional: only shown if CONTACT_EMAIL is set
   HELP: env.CONTACT_EMAIL ? `Jei kilo problemų, parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
@@ -41,6 +51,8 @@ const cache = new Map()
 async function template(name) {
   if (cache.has(name)) return cache.get(name)
   let html = await readFile(join(PUBLIC, name), 'utf8')
+  // the chat is only mentioned on the shop pages when it works
+  html = html.replace(/<!--CHAT-->([\s\S]*?)<!--\/CHAT-->/g, chatReady() ? '$1' : '')
   html = html.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m)
   const refs = [...new Set([...html.matchAll(/(?:src|href)="(\/(?:css|js|img)\/[^"?#]+)"/g)].map(m => m[1]))]
   for (const r of refs) {
@@ -63,7 +75,7 @@ const ownedBanner = token => `<div class="owned" id="owned" role="dialog" aria-l
   <img class="owned__art" src="/img/acornHero.webp" alt="" width="420" height="455">
   <div class="owned__txt"><p class="owned__t" id="ownedTitle">Sveiki sugrįžę!</p><p class="owned__p">Jūsų „Giliuko meniu“ PDF laukia jūsų.</p></div>
   <a class="btn" href="/parsisiusti/${esc(token)}">Atsisiųsti PDF</a></div>`
-const json = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(obj)) }
+const json = (res, status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY, ...extra }); res.end(JSON.stringify(obj)) }
 
 async function body(req, max = 64 * 1024) {
   const chunks = []; let size = 0
@@ -86,10 +98,23 @@ function limited(key, max, windowMs) {
 const linkFor = p => `${BASE_URL}/parsisiusti/${p.token}`
 
 // in the background, so a slow mail server never keeps the buyer waiting; tries again after 1 and 10 minutes
-async function emailLink(p, waits = [60e3, 600e3]) {
-  const status = await sendLink(p.email, [linkFor(p)])
+// (a new account's password is only kept in memory until the email is out; after that only its hash exists)
+async function emailLink(p, account, waits = [60e3, 600e3]) {
+  const status = await sendLink(p.email, [linkFor(p)], account)
   await store.update(p, { email_status: status })
-  if (status === 'failed' && waits.length) setTimeout(() => later(emailLink(p, waits.slice(1))), waits[0]).unref()
+  if (status === 'failed' && waits.length) setTimeout(() => later(emailLink(p, account, waits.slice(1))), waits[0]).unref()
+}
+
+// ── the first purchase makes an account with a random password, emailed together with the PDF
+const opening = new Map()
+async function openAccount(p) {
+  let account
+  try {
+    const a = await accounts.ensure(p.email, p.name)
+    account = { url: LOGIN_URL, ...(a.created ? { password: a.password } : {}) }
+    await store.update(p, { account: a.user.id, account_new: a.created })
+  } catch (e) { console.error('account failed:', e.message) } // the book is still delivered; "Pamiršau slaptažodį" makes the account later
+  later(emailLink(p, account))
 }
 
 // ── a paid Checkout Session becomes a purchase (once), and the link is emailed (once)
@@ -102,7 +127,8 @@ async function fulfill(session) {
     ...(preset ? { token: preset } : {}), product: PRODUCT.key, email, name: session.customer_details?.name || '',
     amount: session.amount_total ?? null, currency: session.currency || 'eur', consent: session.metadata?.consent || '',
   })
-  if (created && email) later(emailLink(purchase))
+  if (created && email) opening.set(purchase.session, openAccount(purchase).finally(() => setTimeout(() => opening.delete(purchase.session), 60e3).unref()))
+  await opening.get(purchase.session) // the thank-you page may arrive while the webhook is still making the account
   // Stripe's own receipt carries the download link (payment description), so buyers get it even without SMTP
   const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
   if (created && email && pi && env.STRIPE_RECEIPTS !== 'false')
@@ -113,7 +139,10 @@ async function fulfill(session) {
 const thanks = async (state, p) => (await template('aciu.html'))
   .replace('<!--STATE-->', state === 'paid'
     ? `<p class="lead">Mokėjimas gautas, ačiū!</p><a class="btn btn--big" href="/parsisiusti/${esc(p.token)}">Atsisiųsti PDF</a>
-       <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė. Išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>`
+       <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė. Išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>
+       ${p.account ? `<div class="next"><h2>${p.account_new ? 'Jūsų paskyra jau paruošta' : 'Knyga pridėta prie jūsų paskyros'}</h2>
+         <p>${p.account_new ? `Papasakokite apie savo vaiką${chatReady() ? ', ir Giliukas, mūsų DI pagalbininkas, patars pagal jo amžių ir poreikius' : ' ir gaukite pirmuosius patarimus pagal jo amžių'}. Užtruksite apie 3 minutes.${mailReady ? ' Slaptažodį atsiuntėme el. paštu.' : ''}` : 'Prisijunkite su savo įprastu slaptažodžiu.'}</p>
+         <a class="btn btn--line" href="${p.account_new ? '/klausimynas' : '/paskyra'}">${p.account_new ? 'Pradėti klausimyną' : 'Atidaryti paskyrą'}</a></div>` : ''}`
     : state === 'pending'
       ? `<p class="lead">Laukiame mokėjimo patvirtinimo.</p><p class="small">Kai tik banko mokėjimas bus patvirtintas, atsisiuntimo nuorodą atsiųsime el. paštu. Šį puslapį galite atnaujinti po kelių minučių.</p>`
       : `<p class="lead">Šio užsakymo neradome.</p><p class="small">Jei sumokėjote, nuorodą rasite el. laiške. Jo neradote? <a href="/#nuoroda">Atsiųskite nuorodą dar kartą</a>.</p>`)
@@ -139,6 +168,20 @@ function adminAllowed(req) {
   return timingSafeEqual(a, b)
 }
 
+const app = createApp({
+  accounts, secret: sessionSecret(DATA_DIR), secure: BASE_URL.startsWith('https:'), dailyLimit: CHAT_DAILY, monthlyLimit: CHAT_MONTHLY, bookFile: BOOK_TEXT,
+  hasBought: async email => (await store.byEmail(email)).length > 0,
+  sendReset: (email, code) => sendReset(email, `${BASE_URL}/slaptazodis?kodas=${code}`),
+  // the logged-in owner's download: not tied to a number of browsers
+  sendPdf: async res => {
+    const info = await productInfo()
+    if (!info) return sendHtml(res, await template('404.html'), 404)
+    res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': info.size, 'content-disposition': `attachment; filename="${PRODUCT.download}"`, 'cache-control': 'private, no-store', ...SECURITY })
+    await stream(PRODUCT.file, res)
+  },
+  helpers: { json, jsonBody, sendHtml, template, clientIp, limited, later },
+})
+
 const server = createServer(async (req, res) => {
   let url
   try { url = new URL('http://x' + (req.url.startsWith('/') ? req.url : '/')) } catch { res.writeHead(400); return res.end() }
@@ -147,8 +190,9 @@ const server = createServer(async (req, res) => {
     if (path === '/health') return json(res, 200, { ok: true })
     if (page && (path === '/' || path === '/index.html')) {
       const t = cookieToken(req), mine = t && await store.byToken(t)
-      return sendHtml(res, (await template('index.html')).replace('<!--OWNED-->', mine ? ownedBanner(mine.token) : ''))
+      return sendHtml(res, (await template('index.html')).replace('<!--OWNED-->', mine ? ownedBanner(mine.token) : '').replaceAll('<!--LOGIN-->', await app.current(req) ? 'Mano paskyra' : 'Prisijungti'))
     }
+    if (await app.handle(req, res, path, url)) return
     if (page && path === '/taisykles') return sendHtml(res, await template('taisykles.html'))
 
     // start a purchase
@@ -194,7 +238,9 @@ const server = createServer(async (req, res) => {
         p = await fulfill(session)
         if (!p) return sendHtml(res, await thanks(session.status === 'complete' ? 'pending' : 'unknown'))
       }
-      return sendHtml(res, await thanks('paid', p), 200, ownedCookie(p.token))
+      // the buyer is logged in straight away, but only into the account this very purchase made, and only for an hour
+      const fresh = p.account_new && Date.now() - Date.parse(p.created) < 3600e3 ? await accounts.get(p.account) : null
+      return sendHtml(res, await thanks('paid', p), 200, { 'set-cookie': [ownedCookie(p.token)['set-cookie'], ...(fresh?.generated ? [app.sessionCookie(fresh)] : [])] })
     }
 
     // the PDF itself, only with a buyer's personal link
@@ -223,7 +269,7 @@ const server = createServer(async (req, res) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: 'Įrašykite teisingą el. pašto adresą.' })
       if (limited('rs:' + clientIp(req), 5, 600e3) || limited('rse:' + email, 3, 3600e3)) return json(res, 429, { error: 'Per daug bandymų. Pabandykite vėliau.' })
       const mine = await store.byEmail(email)
-      if (mine.length) later(sendLink(email, mine.map(linkFor)))
+      if (mine.length) later(sendLink(email, mine.map(linkFor), { url: LOGIN_URL }))
       return json(res, 200, { ok: true })
     }
 
@@ -239,6 +285,29 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true, size: buf.length })
     }
 
+    // the recipe text for Giliukas (admin only): plain text
+    if (path === '/admin/receptai' && req.method === 'PUT') {
+      if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"' }); return res.end() }
+      const text = await body(req, 300 * 1024)
+      if (text.trim().length < 200 || text.includes('\u0000') || text.startsWith('%PDF')) return json(res, 400, { error: 'Reikia teksto failo (.txt) su receptais.' })
+      await mkdir(join(DATA_DIR, 'products'), { recursive: true })
+      await writeFile(BOOK_TEXT + '.tmp', text); await rename(BOOK_TEXT + '.tmp', BOOK_TEXT)
+      return json(res, 200, { ok: true, size: text.length })
+    }
+
+    // admin: email a buyer a new password (also makes the account for people who bought before accounts existed)
+    if (path === '/admin/prisijungimas' && req.method === 'POST') {
+      if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"' }); return res.end() }
+      const p = await store.byToken(new URLSearchParams(await body(req)).get('token') || '')
+      let status = 'nerasta'
+      if (p?.email) {
+        const a = await accounts.ensure(p.email, p.name)
+        status = await sendLogin(p.email, { url: LOGIN_URL, password: a.password || await accounts.freshPassword(a.user.id) })
+        await store.update(p, { account: a.user.id })
+      }
+      res.writeHead(303, { location: '/admin?laiskas=' + status }); return res.end()
+    }
+
     // admin: let a buyer's link work on new devices again (e.g. new phone)
     if (path === '/admin/reset' && req.method === 'POST') {
       if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"' }); return res.end() }
@@ -252,17 +321,28 @@ const server = createServer(async (req, res) => {
       if (!adminAllowed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Giliuko meniu"', ...SECURITY }); return res.end('Password required') }
       const list = (await store.all()).slice().reverse()
       const total = list.reduce((s, p) => s + (p.amount || 0), 0)
-      const rows = list.map(p => `<tr><td>${esc(p.created.slice(0, 16).replace('T', ' '))}</td><td>${esc(p.email)}<br><small>${esc(p.name)}</small></td><td>${p.amount != null ? (p.amount / 100).toFixed(2) + ' €' : ''}</td><td>${p.downloads}</td><td>${(p.devices || []).length}/${MAX_DEVICES}${(p.devices || []).length ? ` <form method="post" action="/admin/reset" style="display:inline"><input type="hidden" name="token" value="${esc(p.token)}"><button title="Leisti atsisiųsti iš naujų įrenginių">atstatyti</button></form>` : ''}</td><td>${esc(p.email_status)}${p.receipt_status ? `<br><small>Stripe kvitas: ${esc(p.receipt_status)}</small>` : ''}</td></tr>`).join('')
+      const people = new Map()
+      for (const e of new Set(list.map(p => p.email))) people.set(e, e ? await accounts.byEmail(e).catch(() => null) : null)
+      const accountCell = p => { const u = people.get(p.email); return `${u ? `yra<br><small>vaikų: ${u.children.length}, žinučių: ${u.usage?.total || 0}</small>` : 'nėra'} <form method="post" action="/admin/prisijungimas"><input type="hidden" name="token" value="${esc(p.token)}"><button title="Išsiųsti naują slaptažodį pirkėjui. Senasis nustos veikti.">siųsti naują slaptažodį</button></form>` }
+      const recipes = await stat(BOOK_TEXT).catch(() => null), sent = url.searchParams.get('laiskas')
+      const rows = list.map(p => `<tr><td>${esc(p.created.slice(0, 16).replace('T', ' '))}</td><td>${esc(p.email)}<br><small>${esc(p.name)}</small></td><td>${p.amount != null ? (p.amount / 100).toFixed(2) + ' €' : ''}</td><td>${p.downloads}</td><td>${(p.devices || []).length}/${MAX_DEVICES}${(p.devices || []).length ? ` <form method="post" action="/admin/reset" style="display:inline"><input type="hidden" name="token" value="${esc(p.token)}"><button title="Leisti atsisiųsti iš naujų įrenginių">atstatyti</button></form>` : ''}</td><td>${esc(p.email_status)}${p.receipt_status ? `<br><small>Stripe kvitas: ${esc(p.receipt_status)}</small>` : ''}</td><td>${accountCell(p)}</td></tr>`).join('')
       const pdf = await productInfo()
       return sendHtml(res, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pirkimai</title>
         <style>body{font:15px/1.5 system-ui,sans-serif;margin:24px;color:#4a3b2f;background:#f7f1e3}table{border-collapse:collapse;width:100%;background:#fffdf7}td,th{padding:8px 10px;border-bottom:1px solid #e3d8bf;text-align:left;vertical-align:top}small{color:#8a7a68}</style>
         <h1>Pirkimai: ${list.length} · ${(total / 100).toFixed(2)} €</h1><p>Stripe ${stripeReady() ? 'prijungtas' : '<b>neprijungtas</b>'} · el. paštas ${mailReady ? 'veikia' : '<b>išjungtas</b>'}</p>
+        ${sent ? `<p><b>${sent === 'sent' ? 'Naujas slaptažodis išsiųstas ✓' : 'Laiško išsiųsti nepavyko (' + esc(sent) + ')'}</b></p>` : ''}
+        <p>Giliukas (DI pokalbis): ${chatReady() ? `<b>įjungtas</b> (${esc(MODEL)}, iki ${CHAT_DAILY} žinučių per dieną ir ${CHAT_MONTHLY} per mėnesį žmogui)` : '<b style="color:#a2463d">išjungtas. Coolify įrašykite ANTHROPIC_API_KEY</b>'}
+        <br>Receptų tekstas Giliukui: ${recipes ? `<b>įkeltas</b> (${Math.round(recipes.size / 1024)} KB)` : '<b style="color:#a2463d">neįkeltas. Kol jo nėra, Giliukas nežino knygelės receptų</b>'}
+        <label>${recipes ? 'Pakeisti' : 'Įkelti'} .txt: <input type="file" id="txt" accept=".txt,text/plain"></label> <span id="upt"></span></p>
         <p class="pdf">Parduodamas PDF: ${pdf ? `<b>įkeltas</b> (${(pdf.size / 1048576).toFixed(1)} MB, ${esc(pdf.mtime.toISOString().slice(0, 16).replace('T', ' '))} UTC)` : '<b style="color:#a2463d">neįkeltas. Kol jo nėra, pirkti negalima</b>'}
         <br><label>${pdf ? 'Pakeisti' : 'Įkelti'} PDF: <input type="file" id="pdf" accept="application/pdf"></label> <span id="up"></span></p>
         <script>document.getElementById('pdf').onchange = async e => { const f = e.target.files[0], up = document.getElementById('up'); if (!f) return; up.textContent = 'Įkeliama…'
           const r = await fetch('/admin/pdf', { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body: f }); const o = await r.json().catch(() => ({}))
+          up.textContent = r.ok ? 'Įkelta ✓' : (o.error || 'Nepavyko'); if (r.ok) setTimeout(() => location.reload(), 600) }
+          document.getElementById('txt').onchange = async e => { const f = e.target.files[0], up = document.getElementById('upt'); if (!f) return; up.textContent = 'Įkeliama…'
+          const r = await fetch('/admin/receptai', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: await f.text() }); const o = await r.json().catch(() => ({}))
           up.textContent = r.ok ? 'Įkelta ✓' : (o.error || 'Nepavyko'); if (r.ok) setTimeout(() => location.reload(), 600) }</script>
-        <table><tr><th>Data (UTC)</th><th>Pirkėjas</th><th>Suma</th><th>Atsisiuntimai</th><th>Įrenginiai</th><th>Laiškas</th></tr>${rows || '<tr><td colspan="6">Kol kas pirkimų nėra.</td></tr>'}</table>`)
+        <table><tr><th>Data (UTC)</th><th>Pirkėjas</th><th>Suma</th><th>Atsisiuntimai</th><th>Įrenginiai</th><th>Laiškas</th><th>Paskyra</th></tr>${rows || '<tr><td colspan="7">Kol kas pirkimų nėra.</td></tr>'}</table>`)
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') return await sendStatic(req, res, path, url.searchParams.has('v'))
@@ -275,4 +355,4 @@ const server = createServer(async (req, res) => {
     sendHtml(res, '<!doctype html><meta charset="utf-8"><p>Įvyko klaida. Pabandykite dar kartą.</p>', 500)
   }
 })
-server.listen(PORT, () => console.log(`Giliuko meniu on :${PORT} (${BASE_URL}) · Stripe ${stripeReady() ? 'ON' : 'OFF'} · email ${mailReady ? 'ON' : 'OFF'}`))
+server.listen(PORT, () => console.log(`Giliuko meniu on :${PORT} (${BASE_URL}) · Stripe ${stripeReady() ? 'ON' : 'OFF'} · email ${mailReady ? 'ON' : 'OFF'} · chat ${chatReady() ? 'ON (' + MODEL + ')' : 'OFF (ANTHROPIC_API_KEY)'}`))

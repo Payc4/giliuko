@@ -23,8 +23,10 @@
     <nav class="nav">
       <a href="#viduje">Kas viduje</a>
       <a href="#perziura">Peržiūra</a>
-      <a href="#duk">DUK</a>
+<!--CHAT-->      <a href="#giliukas">Giliukas</a>
+<!--/CHAT-->      <a href="#duk">DUK</a>
     </nav>
+    <a class="top__login" href="/prisijungti"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg><span><!--LOGIN--></span></a>
     <a class="btn btn--sm" href="#pirkti">Įsigyti</a>
   </header>
 
@@ -81,7 +83,26 @@
       <p class="small center">A4 formato PDF, 30 puslapių · patogu skaityti telefone, planšetėje ar atsispausdinti</p>
     </section>
 
-    <!-- from the author -->
+<!--CHAT-->    <!-- the chat helper that comes with the book -->
+    <section class="section gil" id="giliukas">
+      <div class="gil__text">
+        <h2>Kartu su knygele gausite ir Giliuką</h2>
+        <p>Giliukas yra DI pagalbininkas jūsų paskyroje. Atsakykite į 20 klausimų apie savo vaiką, ir jis atsakys pagal vaiko amžių, alergijas ir įpročius: ką pagaminti, kaip pasiūlyti naują produktą, kaip ramiau užmigti.</p>
+        <ul class="checks">
+          <li>Klausimynas užtrunka apie 3 minutes</li>
+          <li>Galite pridėti kelis vaikus</li>
+          <li>Iki {{CHAT_DAILY}} žinučių per dieną, papildomai mokėti nereikia</li>
+        </ul>
+        <p class="small">Giliukas yra dirbtinis intelektas, gali klysti ir nepakeičia gydytojo.</p>
+      </div>
+      <div class="gil__chat" role="img" aria-label="Pokalbio su Giliuku pavyzdys">
+        <p class="gil__me">Mums metai ir du mėnesiai, alergija kiaušiniams. Ką greito pusryčiams?</p>
+        <p class="gil__he">Tiks avižų košė su trintu bananu ir jogurtu: kiaušinių joje nėra, o paruošite per 10 minučių. Jei dedate uogų, stambesnes supjaustykite ketvirčiais.</p>
+        <img src="/img/acornHero.webp" alt="" width="420" height="455" loading="lazy">
+      </div>
+    </section>
+
+<!--/CHAT-->    <!-- from the author -->
     <section class="section letter">
       <div class="letter__photo"><img class="letter__wreath" src="/img/wreathOpen.webp" alt="" width="900" height="900" loading="lazy"><img class="letter__family" src="/img/family.webp" alt="„Giliuko meniu“ kūrėja su sūnumi Ąžuoliuku" width="700" height="764" loading="lazy"></div>
       <h2>Mielos mamos,</h2>
@@ -102,7 +123,8 @@
             <li>24 receptai visai šeimai, 30 puslapių</li>
             <li>Atsisiunčiate iškart po apmokėjimo</li>
             <li>Nuorodą atsiunčiame ir el. paštu</li>
-            <li>Vienkartinis pirkimas, be prenumeratos</li>
+<!--CHAT-->            <li>Paskyra su klausimynu apie vaiką ir DI pagalbininku Giliuku</li>
+<!--/CHAT-->            <li>Vienkartinis pirkimas, be prenumeratos</li>
           </ul>
           <label class="consent"><input type="checkbox" id="consent"> <span>Sutinku, kad PDF būtų pateiktas iš karto po apmokėjimo, ir suprantu, kad dėl to prarandu teisę atsisakyti sutarties per 14 dienų. Susipažinau su <a href="/taisykles">pirkimo taisyklėmis</a>.</span></label>
           <button class="btn btn--big btn--block" id="buyBtn" type="button">Pirkti už {{PRICE}}</button>
@@ -116,7 +138,10 @@
     <section class="section faq" id="duk">
       <h2>Dažni klausimai</h2>
       <details><summary>Kaip gausiu knygelę?</summary><p>Iškart po apmokėjimo atsidarys puslapis su mygtuku „Atsisiųsti PDF“. Tą pačią asmeninę nuorodą atsiųsime ir el. paštu, kurį nurodėte apmokėdami.</p></details>
-      <details><summary>Ar galiu atsispausdinti?</summary><p>Taip. Knygelė yra A4 formato PDF, ją patogu atsispausdinti namuose arba skaityti telefone ir planšetėje.</p></details>
+      <details><summary>Kaip prisijungti prie paskyros?</summary><p>Paskyrą sukuriame automatiškai, kai įsigyjate knygelę. Slaptažodį atsiunčiame tame pačiame laiške kaip ir knygelę, vėliau galite jį pasikeisti. Pirkote anksčiau? Prisijungimo puslapyje paspauskite <a href="/prisijungti#pamirsau">„Pamiršau slaptažodį“</a>.</p></details>
+<!--CHAT-->      <details><summary>Kas yra Giliukas ir ar jis pakeičia gydytoją?</summary><p>Giliukas yra dirbtinio intelekto pagalbininkas. Jis mato jūsų klausimyno atsakymus ir padeda su maistu bei kasdienybe, bet neskiria gydymo, vaistų dozių ir nepakeičia gydytojo. Skubiais atvejais skambinkite 112.</p></details>
+      <details><summary>Kas mato mano atsakymus apie vaiką?</summary><p>Atsakymai saugomi jūsų paskyroje ir naudojami tik patarimams. Kad Giliukas galėtų atsakyti, juos apdoroja DI paslaugos teikėja „Anthropic“. Bet kada galite juos pakeisti, atsisiųsti ar ištrinti. Plačiau <a href="/taisykles#duomenys">taisyklėse</a>.</p></details>
+<!--/CHAT-->      <details><summary>Ar galiu atsispausdinti?</summary><p>Taip. Knygelė yra A4 formato PDF, ją patogu atsispausdinti namuose arba skaityti telefone ir planšetėje.</p></details>
       <details><summary>Kaip apmokėti?</summary><p>Mokėjimą saugiai priima Stripe: galite mokėti banko kortele, Apple Pay ar Google Pay. Kortelės duomenų mes nematome ir nesaugome.</p></details>
       <details><summary>Ar galiu grąžinti?</summary><p>Skaitmeninis turinys pateikiamas iš karto po apmokėjimo, todėl, jūsų sutikimu, 14 dienų sutarties atsisakymo teisė netaikoma. {{HELP}}</p></details>
       <details id="nuoroda"><summary>Pametėte atsisiuntimo nuorodą?</summary>

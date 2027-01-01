@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="lt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f7f1e3">
+  <title>Prisijungti | Giliuko meniu</title>
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/app.js" defer></script>
+  <script src="/js/prisijungti.js" defer></script>
+</head>
+<body class="simple">
+  <main class="simple__card login">
+    <a href="/" aria-label="Giliuko meniu, pradžia"><img class="simple__acorn" src="/img/acornHero.webp" alt="" width="420" height="455"></a>
+    <form id="login" novalidate>
+      <h1>Sveiki sugrįžę</h1>
+      <label class="field">El. paštas<input type="email" name="email" autocomplete="username" inputmode="email" required></label>
+      <label class="field">Slaptažodis<input type="password" name="password" autocomplete="current-password" required></label>
+      <p class="msg" role="alert"></p>
+      <button class="btn btn--block" type="submit">Prisijungti</button>
+      <p class="login__more"><button class="link" type="button" data-show="forgot">Pamiršau slaptažodį</button></p>
+      <p class="small">Paskyra sukuriama automatiškai, kai įsigyjate knygelę. Prisijungimo duomenis rasite el. laiške. Pirkote anksčiau ir slaptažodžio negavote? Paspauskite „Pamiršau slaptažodį“.</p>
+    </form>
+    <form id="forgot" novalidate hidden>
+      <h1>Naujas slaptažodis</h1>
+      <p>Įrašykite el. paštą, kurį nurodėte pirkdami. Atsiųsime nuorodą slaptažodžiui susikurti.</p>
+      <label class="field">El. paštas<input type="email" name="email" autocomplete="username" inputmode="email" required></label>
+      <p class="msg" role="alert"></p>
+      <button class="btn btn--block" type="submit">Atsiųsti nuorodą</button>
+      <p class="login__more"><button class="link" type="button" data-show="login">Grįžti į prisijungimą</button></p>
+    </form>
+  </main>
+</body>
+</html>

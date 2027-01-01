@@ -2,6 +2,7 @@
 import { createServer } from 'node:http'
 import { readFile, stat, writeFile, rename, mkdir } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import { join, extname, normalize } from 'node:path'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createCheckout, getCheckout, sendReceipt, verifyWebhook, stripeReady } from './lib/stripe.js'
@@ -29,7 +30,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 
 // ── page templates: {{PRICE}} etc. filled from settings; own file links get ?v=<content hash> so redeploys never mix old and new files
 const vars = {
-  PRICE: priceText, YEAR: String(new Date().getFullYear()), BASE_URL,
+  PRICE: priceText, BASE_URL,
   CONTACT_EMAIL: esc(env.CONTACT_EMAIL || ''),
   // optional: only shown if CONTACT_EMAIL is set
   HELP: env.CONTACT_EMAIL ? `Jei kilo problemų – parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
@@ -48,7 +49,10 @@ async function template(name) {
   cache.set(name, html)
   return html
 }
-const sendHtml = (res, html, status = 200, extra = {}) => { res.writeHead(status, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY, ...extra }); res.end(html) }
+// a visitor closing the tab mid-download is normal; anything else is logged, never fatal
+const stream = (file, res) => pipeline(createReadStream(file), res).catch(e => { if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('stream failed:', e.message) })
+const later = promise => { promise.catch(e => console.error('save failed:', e.message)) }
+const sendHtml = (res, html, status = 200, extra = {}) => { html = html.replaceAll('{{YEAR}}', String(new Date().getFullYear())); res.writeHead(status, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY, ...extra }); res.end(html) }
 // the buyer's link, remembered in this browser so a later visit offers the download again
 const ownedCookie = token => ({ 'set-cookie': `gm_dl=${token}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly${BASE_URL.startsWith('https:') ? '; Secure' : ''}` })
 const deviceId = req => (/(?:^|;\s*)gm_dev=([A-Za-z0-9_-]{16,64})/.exec(req.headers.cookie || '') || [])[1]
@@ -66,6 +70,10 @@ async function body(req, max = 64 * 1024) {
   for await (const c of req) { size += c.length; if (size > max) throw Object.assign(new Error('too large'), { code: 413 }); chunks.push(c) }
   return Buffer.concat(chunks).toString('utf8')
 }
+async function jsonBody(req) {
+  const text = await body(req)
+  try { const o = JSON.parse(text || '{}'); return o && typeof o === 'object' ? o : {} } catch { return {} }
+}
 // behind Coolify's proxy the real visitor address is the last X-Forwarded-For entry (earlier ones can be faked)
 const clientIp = req => (req.headers['x-forwarded-for']?.split(',').at(-1) || req.socket.remoteAddress || '').trim()
 const buckets = new Map()
@@ -77,6 +85,13 @@ function limited(key, max, windowMs) {
 }
 const linkFor = p => `${BASE_URL}/parsisiusti/${p.token}`
 
+// in the background, so a slow mail server never keeps the buyer waiting; tries again after 1 and 10 minutes
+async function emailLink(p, waits = [60e3, 600e3]) {
+  const status = await sendLink(p.email, [linkFor(p)])
+  await store.update(p, { email_status: status })
+  if (status === 'failed' && waits.length) setTimeout(() => later(emailLink(p, waits.slice(1))), waits[0]).unref()
+}
+
 // ── a paid Checkout Session becomes a purchase (once), and the link is emailed (once)
 async function fulfill(session) {
   const paid = session.payment_status === 'paid' || session.payment_status === 'no_payment_required'
@@ -87,31 +102,32 @@ async function fulfill(session) {
     ...(preset ? { token: preset } : {}), product: PRODUCT.key, email, name: session.customer_details?.name || '',
     amount: session.amount_total ?? null, currency: session.currency || 'eur', consent: session.metadata?.consent || '',
   })
-  if (created && email) store.update(purchase, { email_status: await sendLink(email, [linkFor(purchase)]) })
+  if (created && email) later(emailLink(purchase))
   // Stripe's own receipt carries the download link (payment description), so buyers get it even without SMTP
   const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
   if (created && email && pi && env.STRIPE_RECEIPTS !== 'false')
-    store.update(purchase, { receipt_status: await sendReceipt(pi, email).then(() => 'sent', e => 'failed: ' + e.message) })
+    later(sendReceipt(pi, email).then(() => 'sent', e => 'failed: ' + e.message).then(s => store.update(purchase, { receipt_status: s })))
   return purchase
 }
 
 const thanks = async (state, p) => (await template('aciu.html'))
   .replace('<!--STATE-->', state === 'paid'
     ? `<p class="lead">Mokėjimas gautas – ačiū!</p><a class="btn btn--big" href="/parsisiusti/${esc(p.token)}">Atsisiųsti PDF</a>
-       <p class="small">${p.email ? `Nuorodą taip pat išsiuntėme el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė – išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>`
+       <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė – išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>`
     : state === 'pending'
       ? `<p class="lead">Laukiame mokėjimo patvirtinimo.</p><p class="small">Kai tik banko mokėjimas bus patvirtintas, atsisiuntimo nuorodą atsiųsime el. paštu. Šį puslapį galite atnaujinti po kelių minučių.</p>`
       : `<p class="lead">Šio užsakymo neradome.</p><p class="small">Jei sumokėjote, nuorodą rasite el. laiške. Jo neradote? <a href="/#nuoroda">Atsiųskite nuorodą dar kartą</a>.</p>`)
 
 async function sendStatic(req, res, path, versioned) {
-  const file = normalize(join(PUBLIC, decodeURIComponent(path)))
+  let name; try { name = decodeURIComponent(path) } catch { name = '/404' }
+  const file = normalize(join(PUBLIC, name.replaceAll('\0', '')))
   if (!file.startsWith(PUBLIC + '/')) { res.writeHead(403); return res.end() }
   let info
   try { info = await stat(file) } catch { info = null }
   if (!info?.isFile() || extname(file) === '.html') return sendHtml(res, (await template('404.html')), 404)
   res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'content-length': info.size, 'cache-control': versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600', ...SECURITY })
   if (req.method === 'HEAD') return res.end()
-  createReadStream(file).pipe(res)
+  await stream(file, res)
 }
 
 function adminAllowed(req) {
@@ -124,20 +140,21 @@ function adminAllowed(req) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x')
-  const path = url.pathname
+  let url
+  try { url = new URL('http://x' + (req.url.startsWith('/') ? req.url : '/')) } catch { res.writeHead(400); return res.end() }
+  const path = url.pathname, page = req.method === 'GET' || req.method === 'HEAD'
   try {
     if (path === '/health') return json(res, 200, { ok: true })
-    if (req.method === 'GET' && (path === '/' || path === '/index.html')) {
+    if (page && (path === '/' || path === '/index.html')) {
       const t = cookieToken(req), mine = t && await store.byToken(t)
       return sendHtml(res, (await template('index.html')).replace('<!--OWNED-->', mine ? ownedBanner(mine.token) : ''))
     }
-    if (req.method === 'GET' && path === '/taisykles') return sendHtml(res, await template('taisykles.html'))
+    if (page && path === '/taisykles') return sendHtml(res, await template('taisykles.html'))
 
     // start a purchase
     if (path === '/api/checkout' && req.method === 'POST') {
       if (limited('co:' + clientIp(req), 10, 600e3)) return json(res, 429, { error: 'Per daug bandymų. Pabandykite po kelių minučių.' })
-      const b = JSON.parse(await body(req) || '{}')
+      const b = await jsonBody(req)
       if (b.consent !== true) return json(res, 400, { error: 'Pažymėkite sutikimą, kad PDF būtų pateiktas iš karto.' })
       if (!stripeReady() || !(await productInfo())) return json(res, 503, { error: 'Pirkimas laikinai neveikia. Pabandykite vėliau.' })
       const consentAt = new Date().toISOString()
@@ -195,18 +212,18 @@ const server = createServer(async (req, res) => {
       const info = await stat(PRODUCT.file)
       res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': info.size, 'content-disposition': `attachment; filename="${PRODUCT.download}"`, 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex', ...SECURITY, 'set-cookie': [ownedCookie(p.token)['set-cookie'], deviceCookie(dev)] })
       if (req.method === 'HEAD') return res.end()
-      store.update(p, { downloads: p.downloads + 1, last_download: new Date().toISOString() })
-      return createReadStream(PRODUCT.file).pipe(res)
+      later(store.update(p, { downloads: p.downloads + 1, last_download: new Date().toISOString() }))
+      return await stream(PRODUCT.file, res)
     }
 
     // "I lost my link": always the same answer, so nobody can test which emails bought
     if (path === '/api/resend' && req.method === 'POST') {
-      const b = JSON.parse(await body(req) || '{}')
+      const b = await jsonBody(req)
       const email = String(b.email || '').trim().toLowerCase()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: 'Įrašykite teisingą el. pašto adresą.' })
       if (limited('rs:' + clientIp(req), 5, 600e3) || limited('rse:' + email, 3, 3600e3)) return json(res, 429, { error: 'Per daug bandymų. Pabandykite vėliau.' })
       const mine = await store.byEmail(email)
-      if (mine.length) sendLink(email, mine.map(linkFor))
+      if (mine.length) later(sendLink(email, mine.map(linkFor)))
       return json(res, 200, { ok: true })
     }
 
@@ -248,11 +265,12 @@ const server = createServer(async (req, res) => {
         <table><tr><th>Data (UTC)</th><th>Pirkėjas</th><th>Suma</th><th>Atsisiuntimai</th><th>Įrenginiai</th><th>Laiškas</th></tr>${rows || '<tr><td colspan="6">Kol kas pirkimų nėra.</td></tr>'}</table>`)
     }
 
-    if (req.method === 'GET' || req.method === 'HEAD') return sendStatic(req, res, path, url.searchParams.has('v'))
+    if (req.method === 'GET' || req.method === 'HEAD') return await sendStatic(req, res, path, url.searchParams.has('v'))
     res.writeHead(405); res.end()
   } catch (e) {
     if (e.code === 413) return json(res, 413, { error: 'Per didelė užklausa.' })
     console.error(e)
+    if (res.headersSent) return res.destroy()
     if (path.startsWith('/api/')) return json(res, 502, { error: 'Nepavyko susisiekti su mokėjimų sistema. Pabandykite dar kartą.' })
     sendHtml(res, '<!doctype html><meta charset="utf-8"><p>Įvyko klaida. Pabandykite dar kartą.</p>', 500)
   }

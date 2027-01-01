@@ -275,7 +275,7 @@ try {
     await v.waitForSelector('#offer:not([hidden])'); assert.ok(await v.locator('#asks li').count() > 0); assert.match(await v.textContent('#offer'), /4,99/)
     assert.deepEqual(sent, [], 'nothing about the child leaves the browser')
     assert.equal(await v.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
-    await v.click('#buyBtn'); assert.match(await v.textContent('#buyStatus'), /sutikimą/); await v.check('#consent'); await v.check('#keep')
+    await v.click('#buyBtn'); assert.match(await v.textContent('#buyStatus'), /sutikimą/); await v.check('#consent')
     const [co] = await Promise.all([v.waitForRequest(r => r.url().endsWith('/api/checkout')), v.click('#buyBtn')]); assert.ok(!co.postData().includes('Liepa'))
     await v.waitForTimeout(500)
     const id = 'cs_test_visitor1'; sessions.set(id, { id, payment_status: 'paid', status: 'complete', amount_total: 499, currency: 'eur', metadata: { product: 'giliuko-meniu-lt' }, customer_details: { email: 'liepa@example.com' } })

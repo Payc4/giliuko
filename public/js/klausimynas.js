@@ -110,7 +110,8 @@
     const asks = [...new Set([...list.map(t => t.ask), 'Ką šiandien pagaminti vakarienei?'])].slice(0, 3)
     if ($('#asks')) $('#asks').innerHTML = asks.map(a => `<li>${esc(a)}</li>`).join('')
     $('#offer').hidden = false
-    const keep = $('#keep'); keep.checked = agreed; keep.onchange = () => { agreed = keep.checked; draft.save(true) }
+    // the text by the button says so: buying from here also saves the answers in the new account
+    $('#buyBtn').addEventListener('click', () => { if ($('#consent').checked) { agreed = true; draft.save(true) } })
     stage.querySelector('h1').focus({ preventScroll: true })
   }
 

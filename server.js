@@ -53,6 +53,7 @@ async function template(name) {
   let html = await readFile(join(PUBLIC, name), 'utf8')
   // the chat is only mentioned on the shop pages when it works
   html = html.replace(/<!--CHAT-->([\s\S]*?)<!--\/CHAT-->/g, chatReady() ? '$1' : '')
+  html = html.replace(/<!--NOCHAT-->([\s\S]*?)<!--\/NOCHAT-->/g, chatReady() ? '' : '$1')
   html = html.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m)
   const refs = [...new Set([...html.matchAll(/(?:src|href)="(\/(?:css|js|img)\/[^"?#]+)"/g)].map(m => m[1]))]
   for (const r of refs) {
@@ -140,7 +141,7 @@ const thanks = async (state, p) => (await template('aciu.html'))
   .replace('<!--STATE-->', state === 'paid'
     ? `<p class="lead">Mokėjimas gautas, ačiū!</p><a class="btn btn--big" href="/parsisiusti/${esc(p.token)}">Atsisiųsti PDF</a>
        <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė. Išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>
-       ${p.account ? `<div class="next"><h2>${p.account_new ? 'Jūsų paskyra jau paruošta' : 'Knyga pridėta prie jūsų paskyros'}</h2>
+       ${p.account ? `<div class="next"${mailReady ? ' data-mail' : ''}><h2>${p.account_new ? 'Jūsų paskyra jau paruošta' : 'Knyga pridėta prie jūsų paskyros'}</h2>
          <p>${p.account_new ? `Papasakokite apie savo vaiką${chatReady() ? ', ir Giliukas, mūsų DI pagalbininkas, patars pagal jo amžių ir poreikius' : ' ir gaukite pirmuosius patarimus pagal jo amžių'}. Užtruksite apie 3 minutes.${mailReady ? ' Slaptažodį atsiuntėme el. paštu.' : ''}` : 'Prisijunkite su savo įprastu slaptažodžiu.'}</p>
          <a class="btn btn--line" href="${p.account_new ? '/klausimynas' : '/paskyra'}">${p.account_new ? 'Pradėti klausimyną' : 'Atidaryti paskyrą'}</a></div>` : ''}`
     : state === 'pending'

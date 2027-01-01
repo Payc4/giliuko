@@ -22,7 +22,7 @@ writeFileSync(join(d, 'purchases.json'), '{"purchases":[{"ses'); s = createStore
 await assert.rejects(s.addOnce('cs_5', {})); assert.match(readFileSync(join(d, 'purchases.json'), 'utf8'), /^\{"purchases":\[\{"ses$/)
 ok('a damaged purchase list is never overwritten; a backup is kept')
 
-const src = ['public/index.html', 'public/aciu.html', 'public/devices.html', 'public/limit.html', 'public/taisykles.html', 'public/404.html', 'public/js/site.js', 'lib/mail.js', 'server.js', 'public/prisijungti.html', 'public/slaptazodis.html', 'public/paskyra.html', 'public/klausimynas.html', 'public/pokalbis.html', 'public/js/app.js', 'public/js/prisijungti.js', 'public/js/paskyra.js', 'public/js/klausimynas.js', 'public/js/pokalbis.js', 'lib/app.js', 'lib/quiz.js', 'lib/safety.js', 'lib/auth.js']
+const src = ['public/index.html', 'public/aciu.html', 'public/devices.html', 'public/limit.html', 'public/taisykles.html', 'public/404.html', 'public/js/site.js', 'lib/mail.js', 'server.js', 'public/prisijungti.html', 'public/slaptazodis.html', 'public/paskyra.html', 'public/klausimynas.html', 'public/pokalbis.html', 'public/js/app.js', 'public/js/prisijungti.js', 'public/js/paskyra.js', 'public/js/klausimynas.js', 'public/js/pokalbis.js', 'public/js/quiz.js', 'public/js/aciu.js', 'lib/app.js', 'lib/quiz.js', 'lib/safety.js', 'lib/auth.js']
 for (const f of src) assert.doesNotMatch(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /[–—]/, f + ' has a dash')
 ok('no dashes in any text buyers see')
 

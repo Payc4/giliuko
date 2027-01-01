@@ -9,21 +9,45 @@
   <link rel="icon" href="/img/favicon.png" type="image/png">
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="modulepreload" href="/js/quiz.js">
   <script src="/js/app.js" defer></script>
-  <script src="/js/klausimynas.js" defer></script>
+<!--GUEST-->  <script src="/js/site.js" defer></script>
+<!--/GUEST-->  <script src="/js/klausimynas.js" defer></script>
 </head>
-<body class="app quiz">
+<!--USER--><body class="app quiz"><!--/USER--><!--GUEST--><body class="app quiz" data-guest><!--/GUEST-->
   <header class="bar">
     <a class="brand" href="/"><img src="/img/acornHero.webp" alt="" width="420" height="455"><span>Giliuko meniu</span></a>
     <nav aria-label="Paskyra">
       <a href="/">Pradžia</a>
-      <a href="/pokalbis">Giliukas</a>
+<!--USER-->      <a href="/pokalbis">Giliukas</a>
       <a href="/paskyra">Paskyra</a>
-    </nav>
+<!--/USER--><!--GUEST-->      <a href="/prisijungti?toliau=klausimynas">Prisijungti</a>
+<!--/GUEST-->    </nav>
   </header>
   <main class="quiz__main">
     <div class="twig" id="twig" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0" aria-label="Klausimyno eiga"></div>
     <div id="stage" class="stage" aria-live="polite"><p class="center small">Kraunama…</p></div>
-  </main>
+<!--GUEST-->    <!-- after the last question: what the book adds to the free tips -->
+    <section class="offer" id="offer" hidden>
+      <img class="offer__cover" src="/img/cover.webp" alt="„Giliuko meniu“ viršelis" width="900" height="1274">
+<!--CHAT-->      <h2>Atrakinkite knygelę ir Giliuką</h2>
+      <p>Giliukas, mūsų DI pagalbininkas, perskaitys jūsų atsakymus ir patars būtent jūsų vaikui. Galėsite jo klausti, pavyzdžiui:</p>
+      <ul class="offer__asks" id="asks"></ul>
+<!--/CHAT--><!--NOCHAT-->      <h2>Giliuko meniu knygelė</h2>
+      <p>24 paprasti receptai visai šeimai, nuo pusryčių iki priešpiečių dėžutės.</p>
+<!--/NOCHAT-->      <p class="offer__price">{{PRICE}}</p>
+      <ul class="checks">
+        <li>„Giliuko meniu“ PDF: 24 receptai, 30 puslapių</li>
+<!--CHAT-->        <li>Giliukas: iki {{CHAT_DAILY}} žinučių per dieną</li>
+<!--/CHAT-->        <li>Šių atsakymų iš naujo pildyti nereikės</li>
+        <li>Vienkartinis pirkimas, be prenumeratos</li>
+      </ul>
+      <label class="consent"><input type="checkbox" id="consent"> <span>Sutinku, kad PDF būtų pateiktas iš karto po apmokėjimo, ir suprantu, kad dėl to prarandu teisę atsisakyti sutarties per 14 dienų. Susipažinau su <a href="/taisykles" target="_blank">pirkimo taisyklėmis</a>.</span></label>
+      <button class="btn btn--big btn--block" id="buyBtn" type="button">Atrakinti už {{PRICE}}</button>
+      <p class="buy__status" id="buyStatus" role="status" aria-live="polite"></p>
+      <p class="small">Saugus mokėjimas per Stripe: banko kortele, Apple Pay ar Google Pay.</p>
+      <p class="small">Jau įsigijote? <a href="/prisijungti?toliau=klausimynas">Prisijunkite</a>, ir atsakymai persikels į jūsų paskyrą.</p>
+    </section>
+<!--/GUEST-->  </main>
 </body>
 </html>

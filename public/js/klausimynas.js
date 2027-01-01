@@ -1,13 +1,22 @@
-// The quiz: one question per screen. Answers stay in this tab until the end, then are saved together.
+// The quiz: one question per screen. A visitor's answers stay on this device (30 days); they see their tips and the
+// offer to buy. After buying or logging in, the same answers are moved into the account with one tap.
 // ?vaikas=<id> changes an existing child's answers, &k=<question id,...> only those questions.
 (async () => {
   const { $, api, esc } = GM, stage = $('#stage'), params = new URLSearchParams(location.search), KEY = 'gm-quiz'
-  const [{ questions: all }, me] = await Promise.all([api('/api/klausimai'), api('/api/as')])
+  const guest = document.body.hasAttribute('data-guest')
+  const quiz = await import($('link[rel=modulepreload]').href), all = quiz.QUESTIONS
+  const me = guest ? { children: [], consent: true, chat: Boolean($('#asks')) } : await api('/api/as')
   const child = me.children.find(c => c.id === params.get('vaikas')), only = child && params.get('k')?.split(',')
   const qs = only ? all.filter(q => only.includes(q.id)) : all
   let answers = child ? structuredClone(child.answers) : {}, at = -1, consent = false
-  // a new quiz survives an accidental reload
-  const draft = { load() { try { return JSON.parse(sessionStorage.getItem(KEY)) } catch { return null } }, save() { if (!child) try { sessionStorage.setItem(KEY, JSON.stringify({ answers, at })) } catch {} }, clear() { try { sessionStorage.removeItem(KEY) } catch {} } }
+  // a new quiz survives a reload, and the trip to the payment page and back
+  const draft = {
+    load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && Date.now() - d.saved < 30 * 864e5 ? d : null } catch { return null } },
+    save(done = false) { if (!child) try { localStorage.setItem(KEY, JSON.stringify({ answers, at, done, saved: Date.now() })) } catch {} },
+    clear() { try { localStorage.removeItem(KEY) } catch {} },
+  }
+
+  const NOTE = 'Tai bendri patarimai pagal viešas Pasaulio sveikatos organizacijos ir kitas vaikų sveikatos rekomendacijas. Jie nepakeičia gydytojo.'
 
   // ── the twig
   const N = qs.length, W = Math.max(300, $('#twig').clientWidth || 680), step = W / (N + 1)
@@ -43,15 +52,21 @@
   const keep = (q, v) => { if (v == null) delete answers[q.id]; else answers[q.id] = v }
 
   function intro() {
-    const saved = draft.load(); if (saved?.answers && Object.keys(saved.answers).length) answers = saved.answers
+    const saved = draft.load(), fresh = () => { draft.clear(); answers = {}; at = -1; intro() }
+    if (saved?.answers && Object.keys(saved.answers).length) answers = saved.answers
+    if (saved?.done && guest) return result(fresh)
     grow()
-    stage.innerHTML = `<form class="intro"><img src="/img/acornHero.webp" alt="" width="420" height="455"><h1>${me.children.length ? 'Papasakokite apie dar vieną vaiką' : 'Papasakokite apie savo vaiką'}</h1>
-      <p class="help">${N} trumpų klausimų apie valgymą, miegą, sveikatą ir raidą, apie 3 minutes. ${me.chat ? 'Giliukas prisimins atsakymus ir patars būtent jūsų vaikui.' : 'Gausite pirmuosius patarimus pagal vaiko amžių.'}</p>
+    const ready = saved?.done, who = ready && `${esc(answers.vardas)}, ${esc(quiz.ageText(answers.gimimas))}`
+    stage.innerHTML = `<form class="intro"><img src="/img/acornHero.webp" alt="" width="420" height="455"><h1>${ready ? 'Jūsų atsakymai jau čia' : me.children.length ? 'Papasakokite apie dar vieną vaiką' : 'Papasakokite apie savo vaiką'}</h1>
+      <p class="help">${ready ? `${who}. Išsaugokite atsakymus savo paskyroje${me.chat ? ', ir Giliukas galės patarti būtent jūsų vaikui' : ''}.` : `${N} trumpų klausimų apie valgymą, miegą, sveikatą ir raidą, apie 3 minutes. ${guest ? 'Pabaigoje gausite patarimų pagal vaiko amžių ir įpročius.' : me.chat ? 'Giliukas prisimins atsakymus ir patars būtent jūsų vaikui.' : 'Gausite pirmuosius patarimus pagal vaiko amžių.'}`}</p>
+      ${guest ? '<p class="small">Nemokamai ir be registracijos. Atsakymai lieka tik šiame įrenginyje, kol neturite paskyros.</p>' : ''}
       ${me.consent ? '' : `<div class="consentbox"><label class="check"><input type="checkbox" name="c"> <span>Esu vaiko mama, tėtis ar globėjas ir sutinku, kad mano atsakymai apie vaiką, įskaitant sveikatos duomenis, būtų saugomi mano paskyroje ir naudojami patarimams. Juos apdoroja ir DI paslaugos teikėja „Anthropic“. Sutikimą galiu atšaukti bet kada, ištrindama ar ištrindamas duomenis. <a href="/taisykles#duomenys" target="_blank">Plačiau</a></span></label></div>`}
-      <p class="msg" role="alert"></p><button class="btn btn--big" type="submit">${saved?.at > 0 ? 'Tęsti' : 'Pradėti'}</button></form>`
+      <p class="msg" role="alert"></p><button class="btn btn--big" type="submit">${ready ? 'Išsaugoti ir tęsti' : saved?.at > 0 ? 'Tęsti' : 'Pradėti'}</button>${ready ? '<p><button class="link" type="button" data-fresh>Pildyti iš naujo</button></p>' : ''}</form>`
+    stage.querySelector('[data-fresh]')?.addEventListener('click', fresh)
     stage.querySelector('form').onsubmit = e => {
       e.preventDefault(); consent = me.consent || e.target.c.checked
       if (!consent) { e.target.querySelector('.msg').textContent = 'Pažymėkite sutikimą, kad galėtume tęsti.'; return }
+      if (ready) return finish(e.target)
       show(Math.min(Math.max(saved?.at || 0, 0), N - 1))
     }
   }
@@ -81,7 +96,27 @@
     f.querySelector('[data-skip]')?.addEventListener('click', () => { keep(q, null); last ? finish(f) : show(i + 1) })
   }
 
+  // a visitor's result is worked out right here in the browser
+  function result(fresh) {
+    at = -1; draft.save(true); grow(); scrollTo(0, 0)
+    const list = quiz.tips(answers, true)
+    stage.innerHTML = `<h1 tabindex="-1">Ačiū! Štai nuo ko verta pradėti</h1><p class="help">${esc(answers.vardas)}, ${esc(quiz.ageText(answers.gimimas))}.</p>
+      ${list.length ? `<ul class="tips">${GM.tips({ tips: list }, false)}</ul>` : '<p>Iš atsakymų matome, kad einate gera kryptimi.</p>'}
+      <p class="small">${NOTE}</p>
+      <div class="stage__nav"><button class="link" type="button" data-fresh>Pildyti iš naujo</button><a class="btn" href="#offer">Atrakinti knygelę</a></div>`
+    stage.querySelector('[data-fresh]').onclick = () => { $('#offer').hidden = true; fresh() }
+    const asks = [...new Set([...list.map(t => t.ask), 'Ką šiandien pagaminti vakarienei?'])].slice(0, 3)
+    if ($('#asks')) $('#asks').innerHTML = asks.map(a => `<li>${esc(a)}</li>`).join('')
+    $('#offer').hidden = false
+    stage.querySelector('h1').focus({ preventScroll: true })
+  }
+
   async function finish(f) {
+    if (guest) {
+      const r = quiz.checkAnswers(answers)
+      if (r.error) { show(qs.findIndex(q => q.id === r.id)); stage.querySelector('.msg').textContent = r.error; return }
+      answers = r.answers; return result(() => { draft.clear(); answers = {}; at = -1; intro() })
+    }
     const b = f.querySelector('[type=submit]'), msg = f.querySelector('.msg'); b.disabled = true; grow()
     try {
       // every asked question is sent, so a skipped one clears its old answer
@@ -99,11 +134,14 @@
     at = -1; grow(); scrollTo(0, 0)
     stage.innerHTML = `<h1 tabindex="-1">Ačiū! Štai nuo ko verta pradėti</h1><p class="help">${esc(c.name)}, ${esc(c.age)}.${me.chat ? ' Giliukas jau viską perskaitė.' : ''}</p>
       ${c.tips.length ? `<ul class="tips">${GM.tips(c, me.chat)}</ul>` : '<p>Iš atsakymų matome, kad einate gera kryptimi.</p>'}
-      <p class="small">Tai bendri patarimai pagal viešas Pasaulio sveikatos organizacijos ir kitas vaikų sveikatos rekomendacijas. Jie nepakeičia gydytojo.</p>
+      <p class="small">${NOTE}</p>
       <div class="stage__nav"><a class="link" href="/paskyra">Į paskyrą</a>${me.chat ? `<a class="btn" href="/pokalbis?vaikas=${c.id}">Kalbėtis su Giliuku</a>` : ''}</div>`
     stage.querySelector('h1').focus({ preventScroll: true })
   }
 
   if (params.has('vaikas') && !child) { location.replace('/paskyra'); return }
+  // arriving from the landing page with the first answer already tapped
+  const first = params.get('t'), goal = all.find(q => q.id === 'tikslas')
+  if (!child && goal.options.some(x => x.v === first) && !draft.load()) { answers.tikslas = { v: [first] }; history.replaceState(null, '', '/klausimynas'); if (guest) return show(0) }
   child ? show(0) : intro()
 })().catch(e => { document.querySelector('#stage').innerHTML = `<p class="msg">${GM.esc(e.message)}</p>` })

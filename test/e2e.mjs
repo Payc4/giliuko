@@ -253,7 +253,7 @@ try {
   assert.equal((await fetch(BASE + '/api/as', { headers: { cookie: inJonas.slice(0, -2) + 'xx' } })).status, 401, 'a changed cookie is refused')
   assert.equal((await fetch(BASE + '/api/as')).status, 401)
   assert.equal((await fetch(BASE + '/api/atsijungti', { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain', cookie: inJonas } })).status, 415, 'forms on other sites cannot post here')
-  for (const p of ['/paskyra', '/klausimynas', '/pokalbis', '/paskyra/pdf', '/paskyra/duomenys']) { const r = await fetch(BASE + p, { redirect: 'manual' }); assert.equal(r.status, 303, p); assert.match(r.headers.get('location'), /^\/prisijungti/) }
+  for (const p of ['/paskyra', '/pokalbis', '/paskyra/pdf', '/paskyra/duomenys']) { const r = await fetch(BASE + p, { redirect: 'manual' }); assert.equal(r.status, 303, p); assert.match(r.headers.get('location'), /^\/prisijungti/) }
   step('buying makes an account; its random password is emailed once, stored only as a hash, and logs in')
 
   // the thank-you page logs the buyer in, but only into an account this purchase made
@@ -261,6 +261,34 @@ try {
   const ty = await fetch(`${BASE}/aciu?session_id=${again}`); assert.equal(session(ty), undefined, 'paying with someone else\'s email does not open their account'); assert.match(await ty.text(), /prie jūsų paskyros/)
   await new Promise(r => setTimeout(r, 300)); assert.equal(password(mails.at(-1)), undefined); assert.match(readable(mails.at(-1)), /įprastu slaptažodžiu/); assert.equal((await users()).length, 2)
   step('a second purchase keeps the same account and password, and never logs a stranger in')
+
+  // ── a visitor without an account: the quiz stays in the browser, then the offer, then the answers move into the account
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 780 } }), v = await ctx.newPage(), sent = []
+    v.on('pageerror', e => errors.push('visitor: ' + e.message)); v.on('request', r => { if (r.method() === 'POST') sent.push(r.url() + (r.postData() || '')) })
+    await v.goto(BASE + '/'); assert.equal(await v.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+    assert.ok(await v.isVisible('.top__quiz')); await v.click('.start__opts a[href$="miegas"]'); await v.waitForSelector('[name=t]')
+    const go = () => v.click('button[type=submit]')
+    await v.fill('[name=t]', 'Liepa'); await go(); await v.selectOption('[name=y]', String(new Date().getFullYear() - 1)); await v.selectOption('[name=m]', '01'); await go()
+    for (let i = 2; i < 19; i++) { const h = await v.textContent('#stage h1'); await v.click('[data-skip]'); await v.waitForFunction(h => document.querySelector('#stage h1').textContent !== h, h) }
+    assert.ok(await v.isChecked('[value=miegas]'), 'the answer tapped on the home page is kept'); await go()
+    await v.waitForSelector('#offer:not([hidden])'); assert.ok(await v.locator('#asks li').count() > 0); assert.match(await v.textContent('#offer'), /4,99/)
+    assert.deepEqual(sent, [], 'nothing about the child leaves the browser')
+    assert.equal(await v.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+    await v.click('#buyBtn'); assert.match(await v.textContent('#buyStatus'), /sutikimą/); await v.check('#consent')
+    const [co] = await Promise.all([v.waitForRequest(r => r.url().endsWith('/api/checkout')), v.click('#buyBtn')]); assert.ok(!co.postData().includes('Liepa'))
+    await v.waitForTimeout(500)
+    const id = 'cs_test_visitor1'; sessions.set(id, { id, payment_status: 'paid', status: 'complete', amount_total: 499, currency: 'eur', metadata: { product: 'giliuko-meniu-lt' }, customer_details: { email: 'liepa@example.com' } })
+    await v.goto(`${BASE}/aciu?session_id=${id}`); assert.match(await v.textContent('.next'), /Perkelti atsakymus/); await v.click('.next a')
+    await v.waitForSelector('[data-fresh]'); assert.match(await v.textContent('#stage'), /Liepa/); await go(); assert.match(await v.textContent('.msg'), /sutikimą/, 'saving needs consent')
+    await v.check('[name=c]'); await go(); await v.waitForSelector('.tips, .stage__nav a[href^="/pokalbis"]')
+    const u = (await users()).find(u => u.email === 'liepa@example.com'); assert.equal(u.children[0].answers.vardas, 'Liepa'); assert.deepEqual(u.children[0].answers.tikslas.v, ['miegas'])
+    assert.equal(await v.evaluate(() => localStorage.getItem('gm-quiz')), null)
+    await v.click('.stage__nav a[href^="/pokalbis"]'); await v.waitForSelector('.asks button'); await ctx.close()
+    for (let i = 0; i < 30 && !mails.some(m => m.includes('liepa@example.com')); i++) await new Promise(r => setTimeout(r, 100))
+    await rm(join(dataDir, 'users', u.id + '.json'))
+  }
+  step('a visitor takes the quiz without an account, buys, and the answers move into the new account')
 
   // ── the quiz, on a phone, as the buyer who just paid (already logged in from the thank-you page)
   await page.goto(BASE + '/klausimynas')

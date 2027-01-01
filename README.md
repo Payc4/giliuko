@@ -8,7 +8,7 @@ One-page shop for the **Giliuko meniu** PDF (24 family recipes, Lithuanian): lan
 - `lib/mail.js`: download-link email over SMTP (nodemailer)
 - `lib/app.js`: the buyer's area: login, account, quiz, chat (pages `/prisijungti`, `/paskyra`, `/klausimynas`, `/pokalbis`)
 - `lib/accounts.js`, `lib/auth.js`: accounts in `DATA_DIR/users/`, passwords, sessions
-- `lib/quiz.js`: the 20 questions about the child, and the fixed tips shown after it
+- `public/js/quiz.js` (shared with the server through `lib/quiz.js`): the 20 questions about the child, and the fixed tips shown after it
 - `lib/coach.js`, `lib/safety.js`, `lib/claude.js`, `prompts/giliukas.md`: Giliukas, the AI chat
 - `public/`: the landing page and small pages (thank you, terms, 404)
 - `book/`: the code that designs the PDF (layout + illustrations). **The recipe text (`book/content/`) and the PDF are not in this repo** – it is public, and they are the paid product.
@@ -30,6 +30,7 @@ To rebuild the PDF after editing recipes: put the content file at `book/content/
 ## Accounts, quiz and Giliukas
 
 - The first purchase with an email makes an account with a random password, emailed once together with the PDF link. Later purchases keep the account. The buyer can change the password, and "Pamiršau slaptažodį" emails a one-time link (this is also how people who bought before accounts existed get in; or send them a login from `/admin`).
+- The quiz is open to everyone (top-right button and a section on the landing page). Without an account the answers stay in the visitor's browser (localStorage, 30 days) and the tips are worked out there; the last screen offers the book. After buying or logging in, one tap with consent moves the answers into the account.
 - The quiz (20 questions, several children) makes the profile Giliukas reads before every answer. Each message: a safety check (emergencies get a fixed "112" answer) → the answer, streamed → a check against the child's age and allergies. Lasting facts from the chat are remembered and can be removed on the account page.
 - Without `ANTHROPIC_API_KEY` the chat is off and the landing page doesn't mention it; accounts and the quiz still work.
 - After deploying, upload the recipe text (.txt) on `/admin` so Giliukas knows the book.

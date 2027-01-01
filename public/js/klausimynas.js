@@ -63,15 +63,13 @@
       <p class="msg" role="alert"></p><div class="stage__nav">${i || !child ? '<button class="link" type="button" data-back>Atgal</button>' : '<a class="link" href="/paskyra">Atšaukti</a>'}${q.required ? '' : '<button class="link" type="button" data-skip>Praleisti</button>'}<button class="btn" type="submit">${last ? 'Išsaugoti' : 'Toliau'}</button></div></form>`
     const f = stage.querySelector('form'), msg = f.querySelector('.msg'); scrollTo(0, 0)
     if (q.type === 'text') f.t.focus(); else f.querySelector('h1').focus({ preventScroll: true })
-    let pointer = false
-    f.addEventListener('pointerdown', () => { pointer = true }); f.addEventListener('keydown', () => { pointer = false })
     f.addEventListener('change', e => {
       if (e.target.name !== 'o') return
       const boxes = [...f.querySelectorAll('[name=o]')]
       if (q.type === 'many') {
         if (e.target.checked && q.none) for (const b of boxes) if ((e.target.value === q.none) !== (b.value === q.none)) b.checked = false
         if (q.limit && boxes.filter(b => b.checked).length > q.limit) { e.target.checked = false; msg.textContent = `Pasirinkite iki ${q.limit}.` } else msg.textContent = ''
-      } else if (pointer && !last) { keep(q, read(q, f)); grow(); setTimeout(() => { if (at === i) show(i + 1) }, 280) } // one tap is enough
+      }
     })
     f.addEventListener('submit', async e => {
       e.preventDefault(); keep(q, read(q, f))

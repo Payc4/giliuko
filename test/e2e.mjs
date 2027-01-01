@@ -271,10 +271,10 @@ try {
   await page.click('button[type=submit]'); assert.match(await page.textContent('.msg'), /metus ir mėnesį/)
   await page.selectOption('[name=y]', String(born.getFullYear())); await page.selectOption('[name=m]', String(born.getMonth() + 1).padStart(2, '0')); await page.click('button[type=submit]')
   const pick = async (...v) => { for (const x of v) await page.click(`.opt:has([value="${x}"])`) }, nextQ = () => page.click('button[type=submit]'), at = t => page.waitForFunction(t => document.querySelector('#stage h1')?.textContent.includes(t), t)
-  await at('laiku'); await pick('laiku'); await at('pieną')
+  await at('laiku'); await pick('laiku'); await new Promise(r => setTimeout(r, 600)); await at('laiku'); await nextQ(); await at('pieną') // a tap only selects; Toliau moves on
   await pick('negeria', 'mamos'); assert.equal(await page.isChecked('[value=negeria]'), false, '"none" and an answer exclude each other'); await nextQ()
   await at('kietu'); await page.reload(); await page.check('[name=c]'); assert.match(await page.textContent('button[type=submit]'), /Tęsti/); await nextQ(); await at('kietu') // a reload loses nothing
-  await pick('tyres'); await at('valgo?'); await pick('isrankus'); await at('bent kartą'); await pick('darzoves', 'kruopas'); await nextQ()
+  await pick('tyres'); await nextQ(); await at('valgo?'); await pick('isrankus'); await nextQ(); await at('bent kartą'); await pick('darzoves', 'kruopas'); await nextQ()
   await at('alergijų'); await pick('kiausiniai'); await page.fill('[name=other]', 'braškės'); await nextQ()
   await at('ypatumų'); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
   for (let i = 8; i < 20; i++) { const h = await page.textContent('#stage h1'); await page.click('[data-skip]'); if (i < 19) await page.waitForFunction(h => document.querySelector('#stage h1').textContent !== h, h) }
@@ -286,6 +286,7 @@ try {
 
   // ── the chat sees the answers
   await page.click('.stage__nav a.btn'); await page.waitForSelector('.asks button')
+  await page.click('.bar nav a[href="/"]'); await page.waitForURL(BASE + '/'); assert.match(await page.textContent('.top__login'), /Mano paskyra/); await page.goBack(); await page.waitForSelector('.asks button') // the home page is one tap away
   const ask = async t => { const n = await page.locator('.say').count(); await page.fill('#text', t); await page.click('#send'); await page.waitForFunction(n => document.querySelectorAll('.say').length === n + 2 && !document.querySelector('#send').disabled, n); return page.locator('.say').last() }
   let a1 = await ask('Ką gaminti? Jis negali žuvies')
   assert.match(await a1.innerHTML(), /<strong>Giliuko lietinius<\/strong>, jie greiti/); assert.equal(await a1.locator('img').count(), 0, 'no HTML from the AI'); assert.equal(await a1.locator('li').count(), 2)

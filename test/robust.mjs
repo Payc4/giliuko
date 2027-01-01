@@ -22,6 +22,10 @@ writeFileSync(join(d, 'purchases.json'), '{"purchases":[{"ses'); s = createStore
 await assert.rejects(s.addOnce('cs_5', {})); assert.match(readFileSync(join(d, 'purchases.json'), 'utf8'), /^\{"purchases":\[\{"ses$/)
 ok('a damaged purchase list is never overwritten; a backup is kept')
 
+const src = ['public/index.html', 'public/aciu.html', 'public/devices.html', 'public/limit.html', 'public/taisykles.html', 'public/404.html', 'public/js/site.js', 'lib/mail.js', 'server.js']
+for (const f of src) assert.doesNotMatch(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /[–—]/, f + ' has a dash')
+ok('no dashes in any text buyers see')
+
 // server, with a mail server that accepts the connection and then says nothing
 const mute = tcp(() => {}).listen(0), id = 'cs_test_robust1'
 const stripe = createServer((q, a) => a.end(JSON.stringify(q.url.includes(id) ? { id, status: 'complete', payment_status: 'paid', amount_total: 499, currency: 'eur', customer_details: { email: 'ruta@example.com' }, metadata: { product: 'giliuko-meniu-lt' } } : {}))).listen(0)

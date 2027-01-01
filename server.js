@@ -17,7 +17,7 @@ const DATA_DIR = env.DATA_DIR || join(ROOT, 'data')
 const BASE_URL = (env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '')
 const PRICE_CENTS = Number(env.PRICE_CENTS || 499)
 // The PDF is not in the (public) repo: it's uploaded once on /admin and kept on the persistent volume.
-const PRODUCT = { key: 'giliuko-meniu-lt', name: 'Giliuko meniu – receptų knygelė (PDF)', file: join(DATA_DIR, 'products', 'giliuko-meniu-lt.pdf'), download: 'Giliuko-meniu.pdf' }
+const PRODUCT = { key: 'giliuko-meniu-lt', name: 'Giliuko meniu, receptų knygelė (PDF)', file: join(DATA_DIR, 'products', 'giliuko-meniu-lt.pdf'), download: 'Giliuko-meniu.pdf' }
 const productInfo = () => stat(PRODUCT.file).catch(() => null)
 const MAX_DOWNLOADS = Number(env.MAX_DOWNLOADS || 30)
 const MAX_DEVICES = Number(env.MAX_DEVICES || 3) // a personal link works in this many browsers; a forwarded link stops there
@@ -33,7 +33,7 @@ const vars = {
   PRICE: priceText, BASE_URL,
   CONTACT_EMAIL: esc(env.CONTACT_EMAIL || ''),
   // optional: only shown if CONTACT_EMAIL is set
-  HELP: env.CONTACT_EMAIL ? `Jei kilo problemų – parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
+  HELP: env.CONTACT_EMAIL ? `Jei kilo problemų, parašykite mums ir padėsime: <a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
   FOOT_CONTACT: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a> · ` : '',
   CONTACT_LINK: env.CONTACT_EMAIL ? `<a href="mailto:${esc(env.CONTACT_EMAIL)}">${esc(env.CONTACT_EMAIL)}</a>` : '',
 }
@@ -112,8 +112,8 @@ async function fulfill(session) {
 
 const thanks = async (state, p) => (await template('aciu.html'))
   .replace('<!--STATE-->', state === 'paid'
-    ? `<p class="lead">Mokėjimas gautas – ačiū!</p><a class="btn btn--big" href="/parsisiusti/${esc(p.token)}">Atsisiųsti PDF</a>
-       <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė – išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>`
+    ? `<p class="lead">Mokėjimas gautas, ačiū!</p><a class="btn btn--big" href="/parsisiusti/${esc(p.token)}">Atsisiųsti PDF</a>
+       <p class="small">${p.email && mailReady && p.email_status !== 'failed' ? `Nuorodą taip pat siunčiame el. paštu <b>${esc(p.email)}</b>. ` : ''}Nuoroda asmeninė. Išsaugokite ją, kad galėtumėte atsisiųsti dar kartą.</p>`
     : state === 'pending'
       ? `<p class="lead">Laukiame mokėjimo patvirtinimo.</p><p class="small">Kai tik banko mokėjimas bus patvirtintas, atsisiuntimo nuorodą atsiųsime el. paštu. Šį puslapį galite atnaujinti po kelių minučių.</p>`
       : `<p class="lead">Šio užsakymo neradome.</p><p class="small">Jei sumokėjote, nuorodą rasite el. laiške. Jo neradote? <a href="/#nuoroda">Atsiųskite nuorodą dar kartą</a>.</p>`)
@@ -257,7 +257,7 @@ const server = createServer(async (req, res) => {
       return sendHtml(res, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pirkimai</title>
         <style>body{font:15px/1.5 system-ui,sans-serif;margin:24px;color:#4a3b2f;background:#f7f1e3}table{border-collapse:collapse;width:100%;background:#fffdf7}td,th{padding:8px 10px;border-bottom:1px solid #e3d8bf;text-align:left;vertical-align:top}small{color:#8a7a68}</style>
         <h1>Pirkimai: ${list.length} · ${(total / 100).toFixed(2)} €</h1><p>Stripe ${stripeReady() ? 'prijungtas' : '<b>neprijungtas</b>'} · el. paštas ${mailReady ? 'veikia' : '<b>išjungtas</b>'}</p>
-        <p class="pdf">Parduodamas PDF: ${pdf ? `<b>įkeltas</b> (${(pdf.size / 1048576).toFixed(1)} MB, ${esc(pdf.mtime.toISOString().slice(0, 16).replace('T', ' '))} UTC)` : '<b style="color:#a2463d">neįkeltas – kol jo nėra, pirkti negalima</b>'}
+        <p class="pdf">Parduodamas PDF: ${pdf ? `<b>įkeltas</b> (${(pdf.size / 1048576).toFixed(1)} MB, ${esc(pdf.mtime.toISOString().slice(0, 16).replace('T', ' '))} UTC)` : '<b style="color:#a2463d">neįkeltas. Kol jo nėra, pirkti negalima</b>'}
         <br><label>${pdf ? 'Pakeisti' : 'Įkelti'} PDF: <input type="file" id="pdf" accept="application/pdf"></label> <span id="up"></span></p>
         <script>document.getElementById('pdf').onchange = async e => { const f = e.target.files[0], up = document.getElementById('up'); if (!f) return; up.textContent = 'Įkeliama…'
           const r = await fetch('/admin/pdf', { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body: f }); const o = await r.json().catch(() => ({}))

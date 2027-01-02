@@ -1,0 +1,17 @@
+{
+  "id": "/pokalbis",
+  "name": "Giliuko meniu",
+  "short_name": "Giliukas",
+  "description": "Giliukas, veiklos ir receptai jūsų vaikui",
+  "lang": "lt",
+  "start_url": "/pokalbis",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f1e3",
+  "theme_color": "#f7f1e3",
+  "icons": [
+    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

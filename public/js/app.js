@@ -64,5 +64,7 @@ window.GM = (() => {
       const { child } = await res.json(); draft.clear(); return child
     } catch { return null }
   }
-  return { esc, api, md, form, tips, draft, adopt, $: s => document.querySelector(s) }
+  // opened from the home screen icon: no browser buttons around the page
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+  return { standalone, esc, api, md, form, tips, draft, adopt, $: s => document.querySelector(s) }
 })()

@@ -36,7 +36,7 @@ const CHAT_DAILY = Number(env.CHAT_DAILY_LIMIT || 30), CHAT_MONTHLY = Number(env
 const priceText = (PRICE_CENTS / 100).toFixed(2).replace('.', ',') + ' €'
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()' }
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' }
 
 // ── page templates: {{PRICE}} etc. filled from settings; own file links get ?v=<content hash> so redeploys never mix old and new files
 const vars = {
@@ -194,6 +194,7 @@ const server = createServer(async (req, res) => {
       return sendHtml(res, (await template('index.html')).replace('<!--OWNED-->', mine ? ownedBanner(mine.token) : '').replaceAll('<!--LOGIN-->', await app.current(req) ? 'Mano paskyra' : 'Prisijungti'))
     }
     if (await app.handle(req, res, path, url)) return
+    if (page && path === '/telefone') return sendHtml(res, await template('telefone.html')) // home screen guide
     if (page && path === '/taisykles') return sendHtml(res, await template('taisykles.html'))
 
     // start a purchase

@@ -8,6 +8,8 @@ One-page shop for the **Giliuko meniu** PDF (24 family recipes, Lithuanian): lan
 - `lib/mail.js`: download-link email over SMTP (nodemailer)
 - `lib/app.js`: the buyer's area: login, account, quiz, chat (pages `/prisijungti`, `/paskyra`, `/klausimynas`, `/pokalbis`)
 - `lib/accounts.js`, `lib/auth.js`: accounts in `DATA_DIR/users/`, passwords, sessions
+- `public/js/ages.js`: what fits each age (sleep, example day, activities, talking). Used by the `/veiklos` page, the chat's first questions and Giliukas' instructions. Drawings in `public/js/icons.js`
+- `/telefone`, `public/app.webmanifest`: putting Giliukas on the phone's home screen, with a one-page guide (prints on one A4)
 - `public/js/quiz.js` (shared with the server through `lib/quiz.js`): the 20 questions about the child, and the fixed tips shown after it
 - `lib/coach.js`, `lib/safety.js`, `lib/claude.js`, `prompts/giliukas.md`: Giliukas, the AI chat
 - `public/`: the landing page and small pages (thank you, terms, 404)

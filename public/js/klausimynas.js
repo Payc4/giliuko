@@ -28,7 +28,7 @@
     const x = step * (i + 1), up = i % 2 === 0
     return `<g transform="translate(${x.toFixed(1)} ${y(x).toFixed(1)}) rotate(${up ? 24 : 156})"><path class="leaf" d="M0 0C-3 -3 -7 -5 -6 -9C-9 -11 -8 -15 -5 -16C-6 -20 -3 -23 0 -25C3 -23 6 -20 5 -16C8 -15 9 -11 6 -9C7 -5 3 -3 0 0Z"/></g>` }).join('')}</svg>`
   const leaves = [...document.querySelectorAll('.leaf')]
-  const grow = () => { leaves.forEach((l, i) => { l.classList.toggle('on', answers[qs[i].id] != null); l.classList.toggle('now', i === at) }); $('#twig').setAttribute('aria-valuenow', qs.filter(q => answers[q.id] != null).length) }
+  const grow = () => { leaves.forEach((l, i) => { l.classList.toggle('on', answers[qs[i].id] != null || (i < at && !quiz.applies(qs[i], answers))); l.classList.toggle('now', i === at) }); $('#twig').setAttribute('aria-valuenow', qs.filter(q => answers[q.id] != null).length) }
 
   const option = (q, x) => { const a = answers[q.id], on = q.type === 'one' ? a === x.v : a?.v?.includes(x.v)
     return `<label class="opt"><input type="${q.type === 'one' ? 'radio' : 'checkbox'}" name="o" value="${x.v}"${on ? ' checked' : ''}><i></i><span>${esc(x.label)}${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</span></label>` }
@@ -51,6 +51,8 @@
     const other = f.other?.value.trim() || ''
     return v.length || other ? { v, ...(other ? { other } : {}) } : null
   }
+  // questions that don't fit the age are passed over
+  const ok = q => only || quiz.applies(q, answers), step1 = (i, by) => { do i += by; while (qs[i] && !ok(qs[i])); return i }
   const keep = (q, v) => { if (v == null) delete answers[q.id]; else answers[q.id] = v }
 
   function intro() {
@@ -75,8 +77,8 @@
 
   function show(i) {
     at = i; draft.save(); grow()
-    const q = qs[i], last = i === N - 1
-    stage.innerHTML = `<form novalidate><p class="part">${esc(q.part)}${N > 1 ? `, ${i + 1} iš ${N}` : ''}</p><h1 tabindex="-1">${esc(q.title)}</h1>${q.help ? `<p class="help">${esc(q.help)}</p>` : ''}${field(q)}
+    const q = qs[i], last = step1(i, 1) >= N, asked = qs.filter(ok)
+    stage.innerHTML = `<form novalidate><p class="part">${esc(q.part)}${N > 1 ? `, ${asked.indexOf(q) + 1} iš ${asked.length}` : ''}</p><h1 tabindex="-1">${esc(q.title)}</h1>${q.help ? `<p class="help">${esc(q.help)}</p>` : ''}${field(q)}
       <p class="msg" role="alert"></p><div class="stage__nav">${i || !child ? '<button class="link" type="button" data-back>Atgal</button>' : '<a class="link" href="/paskyra">Atšaukti</a>'}${q.required ? '' : '<button class="link" type="button" data-skip>Praleisti</button>'}<button class="btn" type="submit">${last ? 'Išsaugoti' : 'Toliau'}</button></div></form>`
     const f = stage.querySelector('form'), msg = f.querySelector('.msg'); scrollTo(0, 0)
     if (q.type === 'text') f.t.focus(); else f.querySelector('h1').focus({ preventScroll: true })
@@ -91,11 +93,11 @@
     f.addEventListener('submit', async e => {
       e.preventDefault(); keep(q, read(q, f))
       if (q.required && answers[q.id] == null) { msg.textContent = q.type === 'text' ? 'Įrašykite vardą.' : 'Pasirinkite metus ir mėnesį.'; return }
-      if (!last) return show(i + 1)
+      if (!last) return show(step1(i, 1))
       finish(f)
     })
-    f.querySelector('[data-back]')?.addEventListener('click', () => { keep(q, read(q, f)); i ? show(i - 1) : intro() })
-    f.querySelector('[data-skip]')?.addEventListener('click', () => { keep(q, null); last ? finish(f) : show(i + 1) })
+    f.querySelector('[data-back]')?.addEventListener('click', () => { keep(q, read(q, f)); i ? show(step1(i, -1)) : intro() })
+    f.querySelector('[data-skip]')?.addEventListener('click', () => { keep(q, null); last ? finish(f) : show(step1(i, 1)) })
   }
 
   // a visitor's result is worked out right here in the browser
@@ -107,7 +109,7 @@
       <p class="small">${NOTE}</p>
       <div class="stage__nav"><button class="link" type="button" data-fresh>Pildyti iš naujo</button><a class="btn" href="#offer">Atrakinti knygelę</a></div>`
     stage.querySelector('[data-fresh]').onclick = () => { $('#offer').hidden = true; fresh() }
-    const asks = [...new Set([...list.map(t => t.ask), 'Ką šiandien pagaminti vakarienei?'])].slice(0, 3)
+    const asks = quiz.starters(answers).slice(0, 3)
     if ($('#asks')) $('#asks').innerHTML = asks.map(a => `<li>${esc(a)}</li>`).join('')
     $('#offer').hidden = false
     // the text by the button says so: buying from here also saves the answers in the new account

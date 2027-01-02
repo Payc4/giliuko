@@ -296,7 +296,25 @@ try {
     await v.fill('#text', 'Sveiki'); await v.click('#send'); await v.waitForFunction(() => document.querySelectorAll('.say').length === 3 && !document.querySelector('#send').disabled)
     await v.click('.kids button:has-text("Liepa")'); await v.waitForFunction(() => /Liepa/.test(document.querySelector('#about').textContent) && document.querySelectorAll('.say').length === 1)
     assert.equal(await v.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
-    u = await liepa(); assert.deepEqual(Object.keys(u.chats), [u.children[2].id], 'each child has a separate chat')
+    // a tiny baby: no food questions in the quiz or the chat, and Giliukas is told so
+    const nb = new Date(); nb.setMonth(nb.getMonth() - 1)
+    await v.goto(BASE + '/klausimynas'); await v.waitForSelector('form.intro'); await go(); await v.fill('[name=t]', 'Tauras'); await go()
+    await v.selectOption('[name=y]', String(nb.getFullYear())); await v.selectOption('[name=m]', String(nb.getMonth() + 1).padStart(2, '0')); await go()
+    const seen = []; for (;;) { const h = await v.textContent('#stage h1'); if (/Ačiū/.test(h)) break; seen.push(h); if (await v.locator('[data-skip]').count()) await v.click('[data-skip]'); await v.waitForFunction(h => document.querySelector('#stage h1').textContent !== h, h) }
+    assert.ok(seen.length > 10 && !seen.some(h => /kietu maistu|kartą per savaitę|dantukus/.test(h)), 'questions that make no sense for a newborn are passed over')
+    assert.ok(!/druskos|išrankus/i.test(await v.textContent('.tips')))
+    await v.click('.stage__nav a[href^="/pokalbis"]'); await v.waitForSelector('.asks button')
+    const first = await v.locator('.asks button').allTextContents(); assert.equal(first.length, 4); assert.match(first.join(' '), /miego ritmas/); assert.match(first.join(' '), /kalbėtis su tokiu mažu/); assert.ok(!/vakarien|meniu|pagardinti|recept/i.test(first.join(' ')), first.join(' | '))
+    await v.click('.asks button'); await v.waitForFunction(() => document.querySelectorAll('.say').length === 3 && !document.querySelector('#send').disabled)
+    const told = aiCalls.filter(c => c.stream).at(-1).system[1].text; assert.match(told, /only needs breast milk or formula/); assert.match(told, /Juodai baltos kortelės/); assert.match(aiCalls.at(-1).system, /No solid food, recipes/)
+    // what to do together: opens at the child's age
+    await v.click('.bar nav a[href="/veiklos"]'); await v.waitForSelector('.plays li'); await v.goto(`${BASE}/veiklos?vaikas=${(await liepa()).children.at(-1).id}`); await v.waitForSelector('.plays li')
+    assert.match(await v.textContent('#ages [aria-current]'), /Iki 3 mėn.*Tauras/); assert.match(await v.textContent('.plays'), /Juodai baltos/)
+    for (const id of ['4', '7', '12', '24', '36']) { await v.click(`#ages [data-id="${id}"]`); assert.ok(await v.locator('.plays li svg').count() >= 12, id); assert.equal(await v.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false) }
+    // home screen app
+    const man = await (await fetch(BASE + '/app.webmanifest')).json(); assert.equal(man.display, 'standalone'); for (const i of man.icons) assert.equal((await fetch(BASE + i.src)).status, 200)
+    assert.match(await (await fetch(BASE + '/telefone')).text(), /Add to Home Screen/)
+    u = await liepa(); assert.deepEqual(Object.keys(u.chats), [u.children[2].id, u.children[3].id], 'each child has a separate chat')
     await ctx.close()
     for (let i = 0; i < 30 && !mails.some(m => m.includes('liepa@example.com')); i++) await new Promise(r => setTimeout(r, 100))
     await rm(join(dataDir, 'users', u.id + '.json'))

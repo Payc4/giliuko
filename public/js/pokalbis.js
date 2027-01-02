@@ -14,9 +14,8 @@
   }
   const note = (cls, text) => { const p = document.createElement('p'); p.className = cls; p.textContent = text; log.append(p); return p }
   function starters() {
-    const asks = [...new Set([...child.tips.map(t => t.ask), 'Ką šiandien pagaminti vakarienei?', 'Koks dienos meniu tiktų šiam amžiui?'])].slice(0, 4)
     const d = document.createElement('div'); d.className = 'asks'
-    d.innerHTML = asks.map(a => `<button type="button">${esc(a)}</button>`).join('')
+    d.innerHTML = child.starters.map(a => `<button type="button">${esc(a)}</button>`).join('')
     d.onclick = e => { if (e.target.tagName === 'BUTTON') ask(e.target.textContent) }
     log.append(d)
   }
@@ -24,11 +23,11 @@
     $('#about').textContent = `${child.name}, ${child.age}`
     log.innerHTML = ''
     const { turns } = await api('/api/pokalbis?vaikas=' + child.id)
-    say('gil', `Labas! Aš Giliukas, „Giliuko meniu“ DI pagalbininkas. Perskaičiau, ką papasakojote klausimyne: **${child.name}, ${child.age}**. Klauskite apie maistą, miegą, savijautą ar kasdienybę su vaiku.`)
+    say('gil', `Labas! Aš Giliukas, „Giliuko meniu“ DI pagalbininkas. Perskaičiau, ką papasakojote klausimyne: **${child.name}, ${child.age}**. ${child.hello}`)
     for (const t of turns) say(t.role === 'user' ? 'me' : 'gil', t.text, t.flag)
     if (!turns.length) starters()
     $('#clear').hidden = !turns.length
-    toEnd()
+    if (turns.length) toEnd(); else log.scrollTop = 0
   }
 
   async function ask(text) {

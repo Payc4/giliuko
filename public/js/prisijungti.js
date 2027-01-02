@@ -1,7 +1,7 @@
 // Login, "forgot my password", and setting a new password from the emailed link.
 (() => {
   const { $, api, form } = GM, params = new URLSearchParams(location.search)
-  const next = ['paskyra', 'klausimynas', 'pokalbis'].includes(params.get('toliau')) ? '/' + params.get('toliau') : ''
+  const next = ['paskyra', 'klausimynas', 'pokalbis', 'veiklos'].includes(params.get('toliau')) ? '/' + params.get('toliau') : ''
   form($('#login'), async f => {
     if (!f.email.value.trim() || !f.password.value) throw new Error('Įrašykite el. paštą ir slaptažodį.')
     const out = await api('/api/prisijungti', { email: f.email.value, password: f.password.value })

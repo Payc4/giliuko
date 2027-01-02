@@ -20,7 +20,7 @@ h1[tabindex]:focus { outline: none } /* focused by the page for screen readers, 
 .bar nav { display: flex; gap: 4px }
 .bar nav a { padding: 9px 14px; border-radius: 999px; color: var(--ink-2); font-weight: 500; font-size: 14.5px; text-decoration: none }
 .bar nav a:hover { color: var(--moss) } .bar nav a[aria-current] { background: rgba(125, 138, 90, .16); color: #4d5a37 }
-@media (max-width: 480px) { .bar .brand span { display: none } .bar nav a { padding: 9px 11px } }
+@media (max-width: 560px) { .bar { gap: 4px; padding: 0 12px } .bar .brand span { display: none } .bar nav { gap: 2px } .bar nav a { padding: 10px clamp(6px, 2.3vw, 12px); font-size: clamp(13px, 3.7vw, 14.5px) } }
 
 /* ── quiz: an oak twig that grows a leaf with every answer */
 .quiz__main { flex: 1; width: 100%; max-width: 680px; margin: 0 auto; padding: 14px 20px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column }
@@ -80,7 +80,21 @@ h1[tabindex]:focus { outline: none } /* focused by the page for screen readers, 
 .facts { margin: 8px 0 0; padding: 0; list-style: none } .facts li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 15px } .facts span { flex: 1 }
 .rowline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px } .rowline > div { flex: 1 1 240px } .rowline p { margin: 2px 0 0; color: var(--ink-2); font-size: 15px }
 .acc form { max-width: 420px; margin-top: 14px }
+.acc__icon { width: 64px; height: 64px; border-radius: 15px }
 .acc__cover { width: 64px; border-radius: 3px 6px 6px 3px; box-shadow: 0 10px 18px -12px rgba(60, 45, 25, .7) }
+
+/* ── what to do together */
+.acts h1 { margin-bottom: 14px }
+.ages { margin: 0 -20px 26px; padding: 4px 20px 14px } @media (min-width: 760px) { .ages { flex-wrap: wrap; margin: 0 0 26px; padding: 4px 0 16px } } .ages button { min-height: 46px } .ages small { margin-left: 8px; font-weight: 400; font-size: 13px; opacity: .85 }
+.plays { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; margin: 18px 0 24px; padding: 0; list-style: none }
+.plays li { padding: 16px 14px 14px; border-radius: 18px; text-align: center } .plays h3 { font-size: 20px; line-height: 1.12; text-wrap: balance } .plays p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45 }
+.tint0 { background: #f6ead0 } .tint1 { background: #e6ead2 } .tint2 { background: #f5e1db } .tint3 { background: #e3e9e0 } .tint4 { background: #f1e5d6 }
+.ico { width: 76px; height: 76px; margin: 0 auto 8px; display: block; fill: none; stroke: #4a3b2f; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.ico .o { fill: #98a574 } .ico .s { fill: #c5d3cc } .ico .r { fill: #dc9f93 } .ico .y { fill: #f2d9a2 } .ico .b { fill: #c39b6e } .ico .w { fill: #fffdf7 } .ico .n { fill: #4a3b2f } .ico .n0 { stroke: none } .ico path.n0[fill=none] { stroke: #7f9a98 }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; align-items: start; margin: 26px 0 20px } .split .panel { margin: 0 }
+.rhythm { margin: 14px 0 20px } .rhythm div { padding: 9px 0; border-bottom: 1px dotted rgba(74, 59, 47, .2) } .rhythm dt { font-size: 13.5px; color: var(--ink-2) } .rhythm dd { margin: 1px 0 0; font-weight: 600 }
+.acts h4 { margin: 0 0 8px; font: 600 15px var(--sans) } .day { margin: 0 0 14px; padding: 0; list-style: none } .day li { display: grid; grid-template-columns: 58px 1fr; padding: 5px 0; font-size: 15px } .day b { color: var(--moss) }
+.talks { margin: 14px 0 0; padding-left: 1.2em } .talks li { margin: 10px 0 } .talks li::marker { color: var(--rose) }
 
 /* ── chat */
 .talk { height: 100dvh; overflow: hidden }
